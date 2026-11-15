@@ -36,11 +36,19 @@ import {
 	FORBIDDEN_ELEMENTS,
 	FORBIDDEN_IDENTIFIERS,
 	FORBIDDEN_SVELTE_NODES,
+	ADOPTED_KEYS,
+	CARD_WIDTH_RE,
 	DERIVE_KEYS,
+	ENRICHER_RE,
+	FEED_FORMATS,
+	FEED_TYPES,
 	FILTER_KEYS,
 	FILTER_TYPES,
+	ICAL_PROP_RE,
 	LIMITS,
+	MAX_ENRICHERS,
 	MAX_FILTERS,
+	NOUN_RE,
 	NSID_RE,
 	OPTIONAL_PLUGIN_FILES,
 	PLACE_CATEGORY_RE,
@@ -57,15 +65,66 @@ import {
 	SOURCE_KINDS,
 	SOURCE_TYPES,
 	SOURCE_VALUE_KEYS,
+	SPLIT_KEYS,
 	STANDARD_COLUMNS,
 	TABLE_RE
 } from './lib/spec.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+/**
+ * reserved.json: the slugs of core passports and reserved names, which a contributor can't take. It is a map from slug
+ * to details, and a core passport that reads a table that already exists says so with an `adopted` entry (see
+ * ADOPTED_KEYS in lib/spec.mjs). The older form, a plain list of slugs, still loads.
+ * @returns {Record<string, { adopted?: { table: string, feeds?: boolean } }>}
+ */
 export function loadReserved(root = ROOT) {
 	const file = path.join(root, 'reserved.json');
-	return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+	return fs.existsSync(file) ? reservedMap(JSON.parse(fs.readFileSync(file, 'utf8'))) : {};
+}
+
+/** A reserved list in either form (a list of slugs, or the map) as the map. */
+export function reservedMap(reserved) {
+	return Array.isArray(reserved) ? Object.fromEntries(reserved.map((slug) => [slug, {}])) : (reserved ?? {});
+}
+
+/** The adopted passports in a reserved list: slug → { table, feeds? }. */
+export function adoptedFrom(reserved) {
+	return Object.fromEntries(
+		Object.entries(reservedMap(reserved))
+			.filter(([, entry]) => entry && typeof entry === 'object' && entry.adopted)
+			.map(([slug, entry]) => [slug, entry.adopted])
+	);
+}
+
+/**
+ * Problems with reserved.json itself. Each key is a safe slug; an entry is {} or { adopted: { table, feeds? } }, where
+ * `table` is the existing table's name and `feeds: true` says the passport may have calendar feeds.
+ * @returns {string[]}
+ */
+export function checkReserved(reserved) {
+	const problems = [];
+	if (!reserved || typeof reserved !== 'object') return ['reserved.json must be an object of slug: { adopted? } (or a list of slugs)'];
+	for (const [slug, entry] of Object.entries(reservedMap(reserved))) {
+		const w = `reserved.json: ${slug}`;
+		if (!SLUG_RE.test(slug)) problems.push(`${w}: not a safe slug`);
+		if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+			problems.push(`${w}: must be {} or { adopted: { table } }`);
+			continue;
+		}
+		for (const k of Object.keys(entry)) if (k !== 'adopted') problems.push(`${w}: unknown key "${k}" (only "adopted")`);
+		if ('adopted' in entry) {
+			const a = entry.adopted;
+			if (!a || typeof a !== 'object' || Array.isArray(a)) {
+				problems.push(`${w}: "adopted" must be { table }`);
+				continue;
+			}
+			for (const k of Object.keys(a)) if (!ADOPTED_KEYS.includes(k)) problems.push(`${w}: adopted: unknown key "${k}" (allowed: ${ADOPTED_KEYS.join(', ')})`);
+			if (typeof a.table !== 'string' || !TABLE_RE.test(a.table)) problems.push(`${w}: adopted: "table" must be the existing table's name`);
+			if ('feeds' in a && a.feeds !== true) problems.push(`${w}: adopted: "feeds" is true or left out`);
+		}
+	}
+	return problems;
 }
 
 /** Visit every node (anything object-shaped with a `type`) under `node`. */
@@ -172,10 +231,12 @@ function checkCard(file, source, errors) {
 
 /**
  * @param {string} dir  a plugin folder (passports/<slug>)
- * @param {{ reserved?: string[] }} [opts]
+ * @param {{ reserved?: string[] | Record<string, object> }} [opts]  the reserved list, as loadReserved() gives it or as a list of slugs
  * @returns {{ slug: string, errors: string[] }}
  */
-export function validatePlugin(dir, { reserved = [] } = {}) {
+export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
+	const reserved = Object.keys(reservedMap(reservedList));
+	const adopted = adoptedFrom(reservedList);
 	const errors = [];
 	const folder = path.basename(dir);
 	const fail = (msg) => errors.push(msg);
@@ -215,11 +276,16 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 	for (const k of REQUIRED_REGISTRY_KEYS) if (!(k in reg)) r(`missing "${k}"`);
 
 	const slug = typeof reg.slug === 'string' ? reg.slug : folder;
+	// An adopted passport reads a table that already exists. adopted.json (maintainer-owned) says so, never the registry.
+	const adoption = Object.hasOwn(adopted, slug) ? adopted[slug] : undefined;
 	if (typeof reg.slug !== 'string' || !SLUG_RE.test(reg.slug)) r('"slug" must be lowercase letters, digits and underscores, starting with a letter (2 to 32 characters)');
 	else {
 		if (reg.slug !== folder) r(`"slug" is "${reg.slug}" but the folder is "${folder}"; they must match`);
-		if (reserved.includes(reg.slug)) r(`"${reg.slug}" is the slug of a core passport or a reserved name`);
+		if (reserved.includes(reg.slug) && !adoption) r(`"${reg.slug}" is the slug of a core passport or a reserved name`);
 	}
+	// Only an adopted passport may use what belongs to an existing table or to the app's own jobs.
+	for (const k of ['dateView', 'enrich']) if (k in reg && !adoption) r(`"${k}" is only for an adopted passport (adopted.json); open an issue if yours needs it`);
+	if ('dateView' in reg && reg.dateView !== false) r('"dateView" can only be false (an existing table with no masked date view)');
 	for (const k of ['emoji', 'name', 'description', 'entryName', 'entriesTitle']) {
 		if (k in reg && (typeof reg[k] !== 'string' || !reg[k].trim() || reg[k].length > 120)) r(`"${k}" must be a short non-empty string`);
 	}
@@ -228,7 +294,9 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 	if ('folioName' in reg && reg.folioName !== null) r('"folioName" must be null (folios are not supported yet)');
 
 	if (typeof reg.entryTable !== 'string' || !TABLE_RE.test(reg.entryTable)) r('"entryTable" must be lowercase letters, digits and underscores');
-	else if (typeof reg.slug === 'string' && !reg.entryTable.startsWith(`${reg.slug}_`)) r(`"entryTable" must start with "${reg.slug}_"`);
+	else if (adoption) {
+		if (reg.entryTable !== adoption.table) r(`"entryTable" must be "${adoption.table}", the existing table adopted.json lists for "${slug}"`);
+	} else if (typeof reg.slug === 'string' && !reg.entryTable.startsWith(`${reg.slug}_`)) r(`"entryTable" must start with "${reg.slug}_"`);
 
 	// manifest: authors, license, repository
 	if ('authors' in reg) {
@@ -339,7 +407,8 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 			if (!f || typeof f !== 'object' || Array.isArray(f)) return r(`${w} must be an object`);
 			for (const k of Object.keys(f)) if (!FIELD_KEYS.includes(k)) r(`${w}: unknown key "${k}"`);
 			if (typeof f.column !== 'string' || !COLUMN_RE.test(f.column)) return r(`${w}: "column" must be lowercase letters, digits and underscores`);
-			if (STANDARD_COLUMNS.includes(f.column)) r(`${w}: "${f.column}" is a standard column every passport already has`);
+			// A table we generate has the standard columns; an existing one has whatever columns it has.
+			if (!adoption && STANDARD_COLUMNS.includes(f.column)) r(`${w}: "${f.column}" is a standard column every passport already has`);
 			if (columns.has(f.column)) r(`${w}: column "${f.column}" is declared twice`);
 			columns.set(f.column, f);
 			if (typeof f.label !== 'string' || !f.label.trim() || f.label.length > 40) r(`${w}: "label" must be a short non-empty string`);
@@ -358,7 +427,9 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 					} else if (new Set(o.map((c) => c.value)).size !== o.length || new Set(o.map((c) => c.label)).size !== o.length) r(`${w}: the colors in "options" need unique values and unique labels`);
 				}
 			} else if ('options' in f) r(`${w}: "options" is only for "select" and "color" fields`);
-			if ('card' in f && (typeof f.card !== 'string' || !COLUMN_RE.test(f.card))) r(`${w}: "card" must be a prop name (letters, digits, underscores)`);
+			if ('card' in f && (typeof f.card !== 'string' || !COLUMN_RE.test(f.card))) r(`${w}: "card" must be a prop name (lowercase letters, digits, underscores)`);
+			if ('search' in f && typeof f.search !== 'boolean') r(`${w}: "search" must be true or false`);
+			if ('raw' in f && (typeof f.raw !== 'boolean' || f.type !== 'date')) r(`${w}: "raw" is true or false, and only for a date field`);
 			if (f.type === 'lookup') {
 				const ds = typeof f.dataset === 'string' ? datasets.get(f.dataset) : null;
 				if (!ds) r(`${w}: a "lookup" needs "dataset", the slug of one of this passport's "datasets"`);
@@ -426,7 +497,7 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 						const ds = datasets.get(p.of);
 						if (!ds || !ds.columns.includes(p[prop])) r(`${w}: "${prop}" must be a column of dataset ${JSON.stringify(p.of)}`);
 					}
-					for (const k of ['lat', 'lon', 'date', 'pin']) if (k in p) r(`${w}: "${k}" is not for a progress chart`);
+					for (const k of ['lat', 'lon', 'date', 'pin', 'noun']) if (k in p) r(`${w}: "${k}" is not for a progress chart`);
 				} else {
 					for (const k of ['look', 'count', 'of']) if (k in p) r(`${w}: "${k}" is only for a progress chart`);
 					const column = (prop, types) => {
@@ -436,10 +507,19 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 						else if (!types.includes(f.type)) r(`${w}: "${prop}" must be a ${types.join(' or ')} field, but "${p[prop]}" is ${f.type}`);
 						return true;
 					};
-					if (!column('lat', ['number'])) r(`${w}: needs "lat"`);
-					if (!column('lon', ['number'])) r(`${w}: needs "lon"`);
-					column('label', ['text', 'longtext', 'select']);
-					column('sublabel', ['text', 'longtext', 'select']);
+					if (p.kind === 'map' || p.kind === 'globe') {
+						if (!column('lat', ['number'])) r(`${w}: needs "lat"`);
+						if (!column('lon', ['number'])) r(`${w}: needs "lon"`);
+						if ('noun' in p) r(`${w}: "noun" is only for a calendar`);
+					} else if (p.kind === 'calendar') {
+						if (!('date' in p)) r(`${w}: needs "date"`);
+						for (const k of ['lat', 'lon', 'label', 'sublabel', 'pin']) if (k in p) r(`${w}: a calendar takes only a "date", not "${k}"`);
+						if ('noun' in p && (typeof p.noun !== 'string' || !NOUN_RE.test(p.noun))) r(`${w}: "noun" must be one short lowercase word like event`);
+					}
+					if (p.kind !== 'calendar') {
+						column('label', ['text', 'longtext', 'select']);
+						column('sublabel', ['text', 'longtext', 'select']);
+					}
 					column('date', ['date']);
 				}
 			});
@@ -480,10 +560,22 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 		else {
 			for (const k of Object.keys(s)) if (!SOURCE_KEYS.includes(k)) r(`${w}: unknown key "${k}" (allowed: ${SOURCE_KEYS.join(', ')})`);
 			if (!SOURCE_KINDS.includes(s.kind)) r(`${w}: "kind" must be one of ${SOURCE_KINDS.join(', ')}`);
-			if (typeof s.collection !== 'string' || !NSID_RE.test(s.collection)) r(`${w}: "collection" must be an NSID like app.example.thing`);
+			const feed = s.kind === 'feed';
+			// The app has a feed source (calendar URLs), but it fetches addresses through the app's own proxy, so which
+			// passports may have one is a maintainer decision (adopted.json in reserved.json), and which hosts they may use
+			// is kept in the app, never in a registry.
+			if (feed && !adoption?.feeds) r(`${w}: "feed" sources are not open to contributors yet: they fetch URLs through the app's proxy, so a maintainer sets up the hosts and the passport (open an issue)`);
+			if (feed) {
+				if (!FEED_FORMATS.includes(s.format)) r(`${w}: "format" must be one of ${FEED_FORMATS.join(', ')}`);
+				for (const k of ['collection', 'derive', 'place']) if (k in s) r(`${w}: a feed source takes no "${k}"`);
+			} else {
+				if (typeof s.collection !== 'string' || !NSID_RE.test(s.collection)) r(`${w}: "collection" must be an NSID like app.example.thing`);
+				for (const k of ['format', 'key']) if (k in s) r(`${w}: "${k}" is only for a feed source`);
+			}
 			// A mapped column is one of the passport's own fields; the host sets id, user_id and the atproto columns.
 			const column = (where, c) => {
-				if (!columns.has(c)) r(`${where}: "${c}" is not a field`);
+				// An existing table has a visibility column every entry carries, which a source may fill; it isn't a field.
+				if (!columns.has(c) && !(adoption && c === 'visibility')) r(`${where}: "${c}" is not a field`);
 			};
 			const mapped = s.map && typeof s.map === 'object' && !Array.isArray(s.map) ? Object.entries(s.map) : null;
 			if (!mapped || mapped.length === 0 || mapped.length > LIMITS.sourceColumns) r(`${w}: "map" must list 1 to ${LIMITS.sourceColumns} columns`);
@@ -493,21 +585,33 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 					column(where, c);
 					const entry = typeof v === 'string' ? { path: v } : v;
 					if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-						r(`${where} must be a record path, or { path, default, type }`);
+						r(`${where} must be ${feed ? 'an iCal property' : 'a record path'}, or { path, default, type }`);
 						continue;
 					}
 					for (const k of Object.keys(entry)) if (!SOURCE_VALUE_KEYS.includes(k)) r(`${where}: unknown key "${k}"`);
-					if (typeof entry.path !== 'string' || !RECORD_PATH_RE.test(entry.path)) r(`${where}: "path" must be a dotted record path like location.latitude`);
-					if ('type' in entry && !SOURCE_TYPES.includes(entry.type)) r(`${where}: "type" must be one of ${SOURCE_TYPES.join(', ')}`);
-					if ('of' in entry && (entry.type !== 'blobs' || typeof entry.of !== 'string' || !RECORD_PATH_RE.test(entry.of))) r(`${where}: "of" is a dotted path inside each item, and only for type blobs`);
-					// A blob column holds a link (or a JSON list of links) as text.
-					if ((entry.type === 'blob' || entry.type === 'blobs') && columns.has(c) && !['text', 'longtext'].includes(columns.get(c).type)) r(`${where}: a ${entry.type} column must be a text field, but "${c}" is ${columns.get(c).type}`);
+					if (feed) {
+						if (typeof entry.path !== 'string' || !ICAL_PROP_RE.test(entry.path)) r(`${where}: "path" must be an iCal property name like SUMMARY`);
+						if ('type' in entry && !FEED_TYPES.includes(entry.type)) r(`${where}: "type" must be one of ${FEED_TYPES.join(', ')}`);
+						if ('of' in entry) r(`${where}: "of" is only for blobs`);
+					} else {
+						if (typeof entry.path !== 'string' || !RECORD_PATH_RE.test(entry.path)) r(`${where}: "path" must be a dotted record path like location.latitude`);
+						if ('type' in entry && !SOURCE_TYPES.includes(entry.type)) r(`${where}: "type" must be one of ${SOURCE_TYPES.join(', ')}`);
+						if ('of' in entry && (entry.type !== 'blobs' || typeof entry.of !== 'string' || !RECORD_PATH_RE.test(entry.of))) r(`${where}: "of" is a dotted path inside each item, and only for type blobs`);
+						// A blob column holds a link (or a JSON list of links) as text.
+						if ((entry.type === 'blob' || entry.type === 'blobs') && columns.has(c) && !['text', 'longtext'].includes(columns.get(c).type)) r(`${where}: a ${entry.type} column must be a text field, but "${c}" is ${columns.get(c).type}`);
+					}
 					if ('default' in entry && entry.default !== null && typeof entry.default !== 'string' && typeof entry.default !== 'number') r(`${where}: "default" must be text or a number`);
+					if ('lookup' in entry) {
+						const pairs = entry.lookup && typeof entry.lookup === 'object' && !Array.isArray(entry.lookup) ? Object.entries(entry.lookup) : null;
+						if (!pairs || pairs.length === 0 || pairs.length > 30 || !pairs.every(([from, to]) => from.length > 0 && from.length <= 60 && typeof to === 'string' && to.length <= 60)) r(`${where}: "lookup" must be 1 to 30 value: value pairs of short text`);
+					}
+					if ('trimSuffix' in entry && (typeof entry.trimSuffix !== 'string' || !entry.trimSuffix.trim() || entry.trimSuffix.length > 60)) r(`${where}: "trimSuffix" must be short non-empty text`);
 				}
+				if (feed && !(typeof s.key === 'string' && s.map && s.key in s.map)) r(`${w}: "key" must be a mapped column`);
 			}
 			const deriveIsObject = s.derive && typeof s.derive === 'object' && !Array.isArray(s.derive);
-			if ('derive' in s && !deriveIsObject) r(`${w}: "derive" must be an object`);
-			const derived = deriveIsObject ? Object.entries(s.derive) : [];
+			if ('derive' in s && !feed && !deriveIsObject) r(`${w}: "derive" must be an object`);
+			const derived = deriveIsObject && !feed ? Object.entries(s.derive) : [];
 			for (const [c, rule] of derived) {
 				const where = `${w}.derive.${c}`;
 				column(where, c);
@@ -520,7 +624,7 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 				if (typeof rule.when !== 'string' || !RECORD_PATH_RE.test(rule.when)) r(`${where}: "when" must be a dotted record path`);
 				for (const k of ['equals', 'then', 'else']) if (typeof rule[k] !== 'string') r(`${where}: "${k}" must be text`);
 			}
-			if ('place' in s) {
+			if ('place' in s && !feed) {
 				const p = s.place;
 				const where = `${w}.place`;
 				if (!p || typeof p !== 'object' || Array.isArray(p)) r(`${where} must be { column, from, category }`);
@@ -531,6 +635,34 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 					if (!((s.map && p.from in s.map) || (s.derive && p.from in s.derive))) r(`${where}: "from" must be a mapped column, but "${p.from}" is not`);
 					if (typeof p.category !== 'string' || !PLACE_CATEGORY_RE.test(p.category)) r(`${where}: "category" must be a plain name like venue`);
 				}
+			}
+		}
+	}
+
+	// layout: the grid's column width, the visibility strip, the owner's entry color, Upcoming and Past sections
+	if ('cardWidth' in reg && (typeof reg.cardWidth !== 'string' || !CARD_WIDTH_RE.test(reg.cardWidth))) r('"cardWidth" must be a size in rem, like 11rem');
+	if ('visibilityControls' in reg && typeof reg.visibilityControls !== 'boolean') r('"visibilityControls" must be true or false');
+	if ('entryColor' in reg && typeof reg.entryColor !== 'boolean') r('"entryColor" must be true or false');
+	if ('split' in reg) {
+		const sp = reg.split;
+		if (!sp || typeof sp !== 'object' || Array.isArray(sp)) r('"split" must be { column, upcoming, past }');
+		else {
+			for (const k of Object.keys(sp)) if (!SPLIT_KEYS.includes(k)) r(`split: unknown key "${k}" (allowed: ${SPLIT_KEYS.join(', ')})`);
+			if (columns.get(sp.column)?.type !== 'date') r('split: "column" must be a date field');
+			for (const k of ['upcoming', 'past']) if (typeof sp[k] !== 'string' || !sp[k].trim() || sp[k].length > 24) r(`split: "${k}" must be a short label`);
+		}
+	}
+
+	// enrich: names of the app's own jobs for an entry that comes into view. Only the names are checked here; the app
+	// checks each is one it has for this passport.
+	if ('enrich' in reg) {
+		if (!Array.isArray(reg.enrich) || reg.enrich.length === 0 || reg.enrich.length > MAX_ENRICHERS) r(`"enrich" must be a list of 1 to ${MAX_ENRICHERS} names`);
+		else {
+			const seen = new Set();
+			for (const n of reg.enrich) {
+				if (typeof n !== 'string' || !ENRICHER_RE.test(n)) r(`enrich: ${JSON.stringify(n)} must be a plain name`);
+				else if (seen.has(n)) r(`enrich: "${n}" is listed twice`);
+				else seen.add(n);
 			}
 		}
 	}
@@ -616,6 +748,12 @@ function main() {
 			: [];
 
 	let bad = 0;
+	const reservedProblems = checkReserved(reserved);
+	if (reservedProblems.length) {
+		bad++;
+		console.error('✗ reserved.json');
+		for (const e of reservedProblems) console.error(`    ${e}`);
+	}
 	const slugs = new Map();
 	for (const dir of dirs) {
 		const { slug, errors } = validatePlugin(dir, { reserved });

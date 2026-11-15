@@ -3,7 +3,8 @@
 
 export const FIELD_TYPES = ['text', 'longtext', 'date', 'number', 'select', 'lookup', 'color'];
 // What a field may say. `dataset`, `find`, `show`, `sub` and `fill` belong to a `lookup` field only.
-export const FIELD_KEYS = ['column', 'label', 'type', 'required', 'options', 'card', 'dataset', 'find', 'show', 'sub', 'fill'];
+// A field may also say `search: false` (keep an address or id out of the search box) and, for a date, `raw: true` (the card gets the stored date and time, not a formatted date). Keep in step with src/lib/passport-fields.ts in the app.
+export const FIELD_KEYS = ['column', 'label', 'type', 'required', 'options', 'card', 'dataset', 'find', 'show', 'sub', 'fill', 'search', 'raw'];
 
 // A `color` field's palette: `options`, 1 to LIMITS.colorOptions { value, label } objects. A value is an oklch() or a #hex
 // color and nothing else, because it is later used as a CSS value. Keep in step with COLOR_VALUE_RE in
@@ -45,29 +46,57 @@ export const REGISTRY_KEYS = [
 	'entryTable',
 	'hasVisibility',
 	'dateFields',
+	'dateView',
 	'fields',
 	'datasets',
 	'plots',
 	'filters',
 	'source',
+	'enrich',
 	'entryColor',
+	'split',
+	'cardWidth',
+	'visibilityControls',
 	'authors',
 	'license',
 	'repository'
 ];
 
 // Charts are declared, never contributed: the app draws each plot with one of its own chart kinds, so a passport
-// can have a map without any of its code running. Keep in step with src/lib/passport-plots.ts in the app.
-export const PLOT_KINDS = ['map', 'globe', 'progress'];
+// can have a map without any of its code running. A `calendar` counts days by one date column and takes no position.
+// Keep in step with src/lib/passport-plots.ts in the app.
+export const PLOT_KINDS = ['map', 'globe', 'progress', 'calendar'];
 // A `progress` plot counts the distinct values of a lookup field against a dataset's rows, as a ring or a grid of slots.
 export const PROGRESS_LOOKS = ['ring', 'grid'];
-export const PLOT_KEYS = ['slug', 'kind', 'name', 'title', 'lat', 'lon', 'label', 'sublabel', 'date', 'pin', 'size', 'look', 'count', 'of'];
+export const PLOT_KEYS = ['slug', 'kind', 'name', 'title', 'lat', 'lon', 'label', 'sublabel', 'date', 'pin', 'noun', 'size', 'look', 'count', 'of'];
+export const NOUN_RE = /^[a-z][a-z -]{0,19}$/;
 // A source says where entries come from when the owner doesn't type them in; the app does the fetching, mapping and
 // mirroring into the passport's table, so no passport code runs. Keep in step with src/lib/passport-source.ts in the app.
-export const SOURCE_KINDS = ['pds'];
-export const SOURCE_KEYS = ['kind', 'collection', 'map', 'derive', 'place'];
-export const SOURCE_VALUE_KEYS = ['path', 'default', 'type', 'of'];
+// `feed` (calendar URLs) is for adopted passports only: it fetches addresses through the app's proxy, so a maintainer
+// decides which passports may have it (adopted.json says `feeds: true`) and which hosts they may use (kept in the app).
+export const SOURCE_KINDS = ['pds', 'feed'];
+export const SOURCE_KEYS = ['kind', 'collection', 'map', 'derive', 'place', 'format', 'key'];
+export const SOURCE_VALUE_KEYS = ['path', 'default', 'type', 'of', 'lookup', 'trimSuffix'];
 export const SOURCE_TYPES = ['text', 'number', 'integer', 'blob', 'blobs'];
+export const FEED_FORMATS = ['ical'];
+export const FEED_TYPES = ['text', 'number', 'integer', 'datetime'];
+export const ICAL_PROP_RE = /^[A-Z][A-Z0-9-]{0,40}$/;
+
+// Layout options the app applies to the list: `split` lists a date field's entries as Upcoming and Past, `entryColor`
+// lets the owner pick a color the cards and a calendar chart use, and `cardWidth` widens the grid's columns.
+export const SPLIT_KEYS = ['column', 'upcoming', 'past'];
+export const CARD_WIDTH_RE = /^\d{1,2}(\.\d{1,2})?rem$/;
+
+// `enrich` names jobs the app runs for an entry as it comes into view (a flyer to find, who else went). They are the
+// app's own, listed there; here only the names are checked, and only an adopted passport may use them.
+export const ENRICHER_RE = /^[a-z][a-z0-9_]{1,40}$/;
+export const MAX_ENRICHERS = 8;
+
+// adopted.json: the passports that read a table that already exists instead of one generated from their fields. It is
+// maintainer-owned like reserved.json (see CODEOWNERS), and the app keeps the list that enforces it; `sync-plugins`
+// refuses a passport whose entry here disagrees with the app's. An entry names the existing table, and `feeds: true`
+// when the passport may have calendar feeds. Contributors can't add to it.
+export const ADOPTED_KEYS = ['table', 'feeds'];
 export const DERIVE_KEYS = ['when', 'equals', 'then', 'else'];
 export const NSID_RE = /^[a-z][a-z0-9-]*(\.[a-z][a-zA-Z0-9-]*){2,}$/;
 export const RECORD_PATH_RE = /^[a-zA-Z$][a-zA-Z0-9_$]*(\.[a-zA-Z$][a-zA-Z0-9_$]*)*$/;

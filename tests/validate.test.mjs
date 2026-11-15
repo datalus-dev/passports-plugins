@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadReserved, validatePlugin } from '../scripts/validate-plugin.mjs';
+import { adoptedFrom, checkReserved, loadReserved, reservedMap, validatePlugin } from '../scripts/validate-plugin.mjs';
 import { writeSamplePlugin } from './helpers/sample-plugin.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -125,7 +125,9 @@ describe('source', () => {
 		expect(withSource(src(", derive: { item_code: { when: 'a.b', equals: 'x', then: 'y', else: 'z' } }"))).toEqual([]));
 	it('may give entries a place', () =>
 		expect(withSource(src(", place: { column: 'item_code', from: 'item_name', category: 'venue' }"))).toEqual([]));
-	it('rejects a kind the app does not read', () => hasError(withSource(src().replace("'pds'", "'feed'")), '"kind" must be one of pds'));
+	it('rejects a kind the app does not read', () => hasError(withSource(src().replace("'pds'", "'ftp'")), '"kind" must be one of pds, feed'));
+	it('says why a feed source is not open to contributors', () =>
+		hasError(withSource(src().replace("'pds'", "'feed'")), '"feed" sources are not open to contributors yet'));
 	it('rejects a collection that is not an NSID', () => hasError(withSource(src().replace('app.example.item', 'items')), 'must be an NSID'));
 	it('rejects a mapped column that is not a field', () => hasError(withSource(src('', "color: 'color'")), 'source.map.color: "color" is not a field'));
 	it('rejects a path that is not dotted names', () => hasError(withSource(src('', "item_name: 'name[0]'")), 'must be a dotted record path'));
@@ -157,7 +159,7 @@ describe('tables', () => {
 	it('may not declare a standard column as a field', () =>
 		hasError(withRegistry((s) => s.replace("{ column: 'item_code'", "{ column: 'atproto_uri', label: 'Link', type: 'text' },\n\t\t{ column: 'item_code'")), 'standard column'));
 	it('may not use a core passport\'s slug', () =>
-		hasError(check(({ read, write }) => write('registry.ts', read('registry.ts').replace("slug: 'sample_club'", "slug: 'beacon_bits'").replace('sample_club_visits', 'beacon_bits_visits')), 'beacon_bits'), 'core passport or a reserved name'));
+		hasError(check(({ read, write }) => write('registry.ts', read('registry.ts').replace("slug: 'sample_club'", "slug: 'travel'").replace('sample_club_visits', 'travel_visits')), 'travel'), 'core passport or a reserved name'));
 });
 
 describe('registry.ts', () => {
@@ -268,4 +270,237 @@ describe('glyph.svg', () => {
 	});
 	it('rejects entity-encoded payloads in attributes', () =>
 		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="&#x4d;0 0" fill="currentColor"/></svg>'), 'entity reference'));
+});
+
+// ── reserved.json, and the passports on it that read a table that already exists ─────────────────────────────
+
+describe('reserved.json', () => {
+	it('is valid', () => expect(checkReserved(reserved)).toEqual([]));
+	it('lists the core passports, and says which of them read an existing table', () => {
+		expect(Object.keys(reserved)).toContain('travel');
+		expect(adoptedFrom(reserved)).toEqual({
+			beacon_bits: { table: 'beacon_bits' },
+			partiful: { table: 'partiful_events', feeds: true }
+		});
+	});
+	it('makes an adopted passport a reserved one by construction', () => {
+		for (const slug of Object.keys(adoptedFrom(reserved))) expect(Object.keys(reserved)).toContain(slug);
+	});
+	it('still loads as a plain list of slugs', () => {
+		expect(reservedMap(['travel', 'tickets'])).toEqual({ travel: {}, tickets: {} });
+		expect(adoptedFrom(['travel'])).toEqual({});
+		expect(checkReserved(['travel', 'tickets'])).toEqual([]);
+	});
+	it('catches a bad entry', () => {
+		const problems = checkReserved({
+			'Bad Slug': {},
+			travel: 'yes',
+			tickets: { other: 1 },
+			raver: { adopted: { table: 'Raver Rows' } },
+			camino: { adopted: { table: 'camino_rows', feeds: 'yes', extra: true } },
+			amtrak: { adopted: 5 }
+		}).join('\n');
+		expect(problems).toContain('reserved.json: Bad Slug: not a safe slug');
+		expect(problems).toContain('travel: must be {} or { adopted: { table } }');
+		expect(problems).toContain('tickets: unknown key "other"');
+		expect(problems).toContain('raver: adopted: "table" must be the existing table\'s name');
+		expect(problems).toContain('camino: adopted: "feeds" is true or left out');
+		expect(problems).toContain('camino: adopted: unknown key "extra"');
+		expect(problems).toContain('amtrak: "adopted" must be { table }');
+	});
+});
+
+describe('an adopted passport', () => {
+	const asAdopted = (edit, adopted = { table: 'legacy_visits' }) =>
+		check(
+			({ read, write, ...rest }) => {
+				write('registry.ts', read('registry.ts').replace("slug: 'sample_club'", "slug: 'old_table'").replace('sample_club_visits', 'legacy_visits'));
+				edit?.({ read, write, ...rest });
+			},
+			'old_table',
+			{ reserved: { ...reserved, old_table: { adopted } } }
+		);
+	it('may use a slug that is on the reserved list', () => expect(asAdopted()).toEqual([]));
+	it('is refused that slug when it is not adopted', () => {
+		hasError(check(({ read, write }) => write('registry.ts', read('registry.ts').replace("slug: 'sample_club'", "slug: 'old_table'").replace('sample_club_visits', 'old_table_visits')), 'old_table', { reserved: { ...reserved, old_table: {} } }), 'core passport or a reserved name');
+	});
+	it('must read the exact table adopted lists, not another one', () => {
+		hasError(asAdopted(undefined, { table: 'some_other_table' }), '"entryTable" must be "some_other_table", the existing table');
+		hasError(asAdopted(({ read, write }) => write('registry.ts', read('registry.ts').replace('legacy_visits', 'old_table_visits'))), '"entryTable" must be "legacy_visits"');
+	});
+	it('is not held to the prefix a generated table has', () => {
+		expect(asAdopted().join()).not.toContain('must start with');
+		hasError(check(({ read, write }) => write('registry.ts', read('registry.ts').replace('sample_club_visits', 'legacy_visits'))), '"entryTable" must start with "sample_club_"');
+	});
+	it('may name a field after a standard column, which a generated table already has', () => {
+		const add = ({ read, write }) => write('registry.ts', read('registry.ts').replace("fields: [", "fields: [\n\t\t{ column: 'note', label: 'Note', type: 'text' },"));
+		expect(asAdopted(add)).toEqual([]);
+		hasError(withRegistry((t) => t.replace("fields: [", "fields: [\n\t\t{ column: 'note', label: 'Note', type: 'text' },")), '"note" is a standard column');
+	});
+	it('may fill the visibility column from its source, which a field list never names', () => {
+		const fill = ({ read, write }) => write('registry.ts', read('registry.ts').replace('license:', "source: { kind: 'pds', collection: 'app.example.thing', map: { item_name: 'name', visibility: { path: 'visibility', default: 'public' } } },\n\tlicense:"));
+		expect(asAdopted(fill)).toEqual([]);
+		hasError(withRegistry((t) => t.replace('license:', "source: { kind: 'pds', collection: 'app.example.thing', map: { item_name: 'name', visibility: 'visibility' } },\n\tlicense:")), 'source.map.visibility: "visibility" is not a field');
+	});
+	it('may say it has no masked date view and name the jobs the app runs for an entry', () => {
+		const add = (extra) => ({ read, write }) => write('registry.ts', read('registry.ts').replace('license:', `${extra},\n\tlicense:`));
+		expect(asAdopted(add('dateView: false'))).toEqual([]);
+		expect(asAdopted(add("enrich: ['some_job', 'other_job']"))).toEqual([]);
+		hasError(asAdopted(add('dateView: true')), '"dateView" can only be false');
+	});
+	it('is the only kind of passport that may', () => {
+		hasError(withRegistry((t) => t.replace('license:', 'dateView: false,\n\tlicense:')), '"dateView" is only for an adopted passport');
+		hasError(withRegistry((t) => t.replace('license:', "enrich: ['some_job'],\n\tlicense:")), '"enrich" is only for an adopted passport');
+	});
+	it('can have its enrichers named only as plain, distinct names', () => {
+		const add = (extra) => ({ read, write }) => write('registry.ts', read('registry.ts').replace('license:', `${extra},\n\tlicense:`));
+		hasError(asAdopted(add("enrich: ['Bad Name']")), 'enrich: "Bad Name" must be a plain name');
+		hasError(asAdopted(add("enrich: ['a_job', 'a_job']")), 'enrich: "a_job" is listed twice');
+		hasError(asAdopted(add('enrich: []')), '"enrich" must be a list of 1 to 8 names');
+	});
+});
+
+// ── layout options and field options ────────────────────────────────────────────────────────────────────────
+
+describe('layout options', () => {
+	const add = (extra) => withRegistry((t) => t.replace('license:', `${extra},\n\tlicense:`));
+	it('accept a card width, no visibility strip, an entry color and Upcoming and Past sections', () => {
+		expect(add("cardWidth: '9rem'")).toEqual([]);
+		expect(add('visibilityControls: false')).toEqual([]);
+		expect(add('entryColor: true')).toEqual([]);
+		expect(add("split: { column: 'visit_date', upcoming: 'Upcoming', past: 'Past' }")).toEqual([]);
+	});
+	it('refuse a width that is not in rem, and flags that are not true or false', () => {
+		hasError(add("cardWidth: '200px'"), '"cardWidth" must be a size in rem');
+		hasError(add("visibilityControls: 'no'"), '"visibilityControls" must be true or false');
+		hasError(add("entryColor: 'teal'"), '"entryColor" must be true or false');
+	});
+	it('refuse a split that is not on a date field, has an unknown key or has no labels', () => {
+		hasError(add("split: { column: 'item_name', upcoming: 'Up', past: 'Past' }"), 'split: "column" must be a date field');
+		hasError(add("split: { column: 'visit_date', upcoming: '', past: 'Past', extra: 1 }"), 'split: unknown key "extra"');
+		hasError(add("split: { column: 'visit_date', upcoming: '', past: 'Past' }"), 'split: "upcoming" must be a short label');
+		hasError(add("split: 'visit_date'"), '"split" must be { column, upcoming, past }');
+	});
+});
+
+describe('field options', () => {
+	const field = (extra) => withRegistry((t) => t.replace("{ column: 'item_code', label: 'Item code', type: 'text', card: 'code' }", `{ column: 'item_code', label: 'Item code', type: 'text', card: 'code'${extra} }`));
+	const date = (extra) => withRegistry((t) => t.replace("{ column: 'visit_date', label: 'Visited', type: 'date', card: 'date' }", `{ column: 'visit_date', label: 'Visited', type: 'date', card: 'date'${extra} }`));
+	it('accept search: false, and raw: true on a date', () => {
+		expect(field(', search: false')).toEqual([]);
+		expect(date(', raw: true')).toEqual([]);
+	});
+	it('refuse a search that is not true or false, and raw on anything but a date', () => {
+		hasError(field(", search: 'no'"), '"search" must be true or false');
+		hasError(field(', raw: true'), '"raw" is true or false, and only for a date field');
+	});
+	it('ask for a lowercase card prop name', () => {
+		hasError(withRegistry((t) => t.replace("card: 'code'", "card: 'parkCode'")), '"card" must be a prop name (lowercase letters, digits, underscores)');
+	});
+});
+
+// ── the calendar chart ──────────────────────────────────────────────────────────────────────────────────────
+
+describe('a calendar plot', () => {
+	const plot = (body) => withRegistry((t) => t.replace('license:', `plots: [{ slug: 'activity', kind: 'calendar', name: 'Activity', ${body} }],\n\tlicense:`));
+	it('counts days by a date column', () => {
+		expect(plot("date: 'visit_date'")).toEqual([]);
+		expect(plot("date: 'visit_date', noun: 'visit', title: 'Visits by day', size: 'half'")).toEqual([]);
+	});
+	it('needs the date, and the date must be a date field', () => {
+		hasError(plot("noun: 'visit'"), 'needs "date"');
+		hasError(plot("date: 'item_name'"), '"date" must be a date field');
+	});
+	it('takes no position, label or pin', () => {
+		for (const extra of ["lat: 'item_name'", "lon: 'item_name'", "label: 'item_name'", "sublabel: 'item_name'", "pin: '📍'"]) {
+			hasError(plot(`date: 'visit_date', ${extra}`), 'a calendar takes only a "date"');
+		}
+	});
+	it('names an entry with one short lowercase word', () => {
+		hasError(plot("date: 'visit_date', noun: 'Visit!'"), '"noun" must be one short lowercase word');
+	});
+	it('does not give a map a noun, and still asks a map for its position', () => {
+		const map = (body) => withRegistry((t) => t.replace('license:', `plots: [{ slug: 'where', kind: 'map', name: 'Where', ${body} }],\n\tlicense:`));
+		hasError(map("lat: 'item_code', lon: 'item_code', noun: 'visit'"), '"noun" is only for a calendar');
+		hasError(map("noun: 'visit'"), 'needs "lat"');
+	});
+});
+
+// ── a feed source, for the passports a maintainer has allowed it ────────────────────────────────────────────
+
+describe('a feed source', () => {
+	const REGISTRY = (extra = '', source) => `export default {
+	slug: 'cal_events',
+	emoji: '📅',
+	name: 'Calendar events',
+	description: 'Events from calendars.',
+	entryName: 'event',
+	entriesTitle: 'Events',
+	entrySlugs: ['sample_stamp'],
+	folioName: null,
+	entryTable: 'cal_events_legacy',
+	hasVisibility: true,
+	dateFields: ['starts_at'],
+	authors: [{ name: 'A' }],
+	license: 'MIT',
+	fields: [
+		{ column: 'ical_uid', label: 'Calendar ID', type: 'text' },
+		{ column: 'title', label: 'Title', type: 'text', card: 'title' },
+		{ column: 'starts_at', label: 'Starts', type: 'date', card: 'date', raw: true }
+	],
+	source: ${source ?? `{
+		kind: 'feed',
+		format: 'ical',
+		key: 'ical_uid',
+		map: {
+			ical_uid: 'UID',
+			title: { path: 'SUMMARY', trimSuffix: '| X', default: 'Untitled' },
+			starts_at: { path: 'DTSTART', type: 'datetime' }
+		}
+	}`}${extra}
+} as const;
+`;
+	const SAMPLE = '[{ "ical_uid": "a", "title": "T", "starts_at": "2026-01-01" }]';
+	const run = (source, adopted = { table: 'cal_events_legacy', feeds: true }) =>
+		check(({ write }) => { write('registry.ts', REGISTRY('', source)); write('sample.json', SAMPLE); }, 'cal_events', { reserved: { ...reserved, cal_events: adopted ? { adopted } : {} } });
+	const withMap = (mapBody, rest = "kind: 'feed', format: 'ical', key: 'ical_uid'") => run(`{ ${rest}, map: { ical_uid: 'UID', ${mapBody} } }`);
+
+	it('is accepted for a passport adopted with feeds', () => expect(run()).toEqual([]));
+	it('is refused for a passport that is not adopted, or adopted without feeds', () => {
+		hasError(run(undefined, null), '"feed" sources are not open to contributors yet');
+		hasError(run(undefined, { table: 'cal_events_legacy' }), '"feed" sources are not open to contributors yet');
+	});
+	it('is refused for a contributed passport, whatever its source says', () => {
+		hasError(withRegistry((t) => t.replace('license:', "source: { kind: 'feed', format: 'ical', key: 'item_name', map: { item_name: 'SUMMARY' } },\n\tlicense:")), '"feed" sources are not open to contributors yet');
+	});
+	it('needs a known format and a key that is a mapped column', () => {
+		hasError(run("{ kind: 'feed', format: 'csv', key: 'ical_uid', map: { ical_uid: 'UID' } }"), '"format" must be one of ical');
+		hasError(run("{ kind: 'feed', format: 'ical', key: 'nope', map: { ical_uid: 'UID' } }"), '"key" must be a mapped column');
+		hasError(run("{ kind: 'feed', format: 'ical', map: { ical_uid: 'UID' } }"), '"key" must be a mapped column');
+	});
+	it('maps iCal property names, not record paths', () => {
+		hasError(withMap("title: 'summary'"), '"path" must be an iCal property name like SUMMARY');
+		hasError(withMap("title: 'a.b'"), '"path" must be an iCal property name like SUMMARY');
+	});
+	it('allows text, number, integer and datetime values, and no blobs', () => {
+		expect(withMap("title: { path: 'SUMMARY', type: 'text' }, starts_at: { path: 'DTSTART', type: 'datetime' }")).toEqual([]);
+		hasError(withMap("title: { path: 'SUMMARY', type: 'blob' }"), '"type" must be one of text, number, integer, datetime');
+		hasError(withMap("title: { path: 'SUMMARY', of: 'x' }"), '"of" is only for blobs');
+	});
+	it('takes a lookup and a suffix to trim, and checks them', () => {
+		expect(withMap("title: { path: 'PARTSTAT', lookup: { ACCEPTED: 'accepted' }, trimSuffix: '| X' }")).toEqual([]);
+		hasError(withMap("title: { path: 'PARTSTAT', lookup: {} }"), '"lookup" must be 1 to 30 value: value pairs');
+		hasError(withMap("title: { path: 'SUMMARY', trimSuffix: '  ' }"), '"trimSuffix" must be short non-empty text');
+	});
+	it('takes no collection, derive or place', () => {
+		hasError(run("{ kind: 'feed', format: 'ical', key: 'ical_uid', collection: 'app.example.thing', map: { ical_uid: 'UID' } }"), 'a feed source takes no "collection"');
+		hasError(run("{ kind: 'feed', format: 'ical', key: 'ical_uid', derive: { title: { when: 'a', equals: 'b', then: 'c', else: 'd' } }, map: { ical_uid: 'UID' } }"), 'a feed source takes no "derive"');
+		hasError(run("{ kind: 'feed', format: 'ical', key: 'ical_uid', place: { column: 'title', from: 'ical_uid', category: 'venue' }, map: { ical_uid: 'UID' } }"), 'a feed source takes no "place"');
+	});
+	it('does not put format or key on a source from the PDS', () => {
+		hasError(withRegistry((t) => t.replace('license:', "source: { kind: 'pds', collection: 'app.example.thing', format: 'ical', map: { item_name: 'name' } },\n\tlicense:")), '"format" is only for a feed source');
+	});
+	it('lets a PDS source use a lookup and a suffix too', () => {
+		expect(withRegistry((t) => t.replace('license:', "source: { kind: 'pds', collection: 'app.example.thing', map: { item_name: { path: 'name', lookup: { a: 'b' }, trimSuffix: '!' } } },\n\tlicense:"))).toEqual([]);
+	});
 });

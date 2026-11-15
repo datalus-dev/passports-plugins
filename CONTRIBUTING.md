@@ -60,7 +60,9 @@ Each field is a column in the passport's table, a control in the add and edit fo
 - `column`: lowercase letters, digits and underscores. Not one of the standard columns (`id`, `user_id`, `visibility`, `note`, `image_paths`, `entry_source`, `created_at`, `updated_at`, `atproto_*`).
 - `type`: `text`, `longtext`, `date`, `number`, `select` (needs `options`, a list of strings), `color` (may have `options`; see below) or `lookup` (needs `dataset`; see `datasets` below).
 - `required`: optional; `true` makes the form require it.
-- `card`: optional; the name of the card prop this column feeds.
+- `card`: optional; the name of the card prop this column feeds. A prop name is lowercase letters, digits and underscores (`starts_at`, not `startsAt`).
+- `search`: optional; `false` keeps the column out of the search box (an address, an id). Text columns are searched by default.
+- `raw`: optional; `true` on a `date` field hands the card the stored date and time as is, not formatted for display, for a card that draws its own parts of it.
 
 A `color` field lets the owner give each entry its own color. The form shows a grid of swatches and an Auto swatch; Auto stores nothing.
 
@@ -113,11 +115,11 @@ plots: [{ slug: 'park_map', kind: 'map', name: 'Map', lat: 'latitude', lon: 'lon
 ```
 
 - `slug`: lowercase letters, digits and underscores; unique in the passport.
-- `kind`: `map` (a flat world map), `globe` (a globe the owner can spin) or `progress` (how many of a dataset's rows the owner has picked, below). `map` and `globe` pin each entry that has a position.
+- `kind`: `map` (a flat world map), `globe` (a globe the owner can spin) or `progress` (how many of a dataset's rows the owner has picked, below). `map` and `globe` pin each entry that has a position. A `calendar` is a year of days shaded by how many entries fall on each; clicking a day narrows the list to it.
 - `name`: what the "add a chart" list shows. `title`: optional heading; defaults to `name`.
-- `lat`, `lon`: required; `number` fields.
-- `label`, `sublabel`: optional; `text`, `longtext` or `select` fields shown in the tooltip. `date`: optional; a `date` field.
-- `pin`: optional; one emoji (default 📍). `size`: optional; `full` or `half`.
+- `lat`, `lon`: required for a `map` or `globe`; `number` fields. A `calendar` takes neither.
+- `label`, `sublabel`: optional; `text`, `longtext` or `select` fields shown in the tooltip. `date`: optional for a `map` or `globe`; required for a `calendar`, which counts days by it. Either way a `date` field.
+- `pin`: optional; one emoji (default 📍), for a `map` or `globe`. `noun`: optional, for a `calendar`; what one entry is called, one lowercase word (`event`). `size`: optional; `full` or `half`.
 
 A `progress` chart takes no position. It counts the distinct values the owner has picked in a lookup field, against the rows of that lookup's dataset, so a park visited twice counts once.
 
@@ -145,6 +147,35 @@ filters: [{ column: 'kind', label: 'Kind', options: { park: 'National Park', mon
 - `options`: optional; value → label. Values you don't list still appear, under their own value.
 - `default`: optional; the value an entry counts as having when the column is empty.
 
+### Layout
+
+How the page lists the entries. All optional.
+
+```ts
+cardWidth: '9rem',
+visibilityControls: false,
+entryColor: true,
+split: { column: 'starts_at', upcoming: 'Upcoming', past: 'Past' }
+```
+
+- `cardWidth`: how wide each card's column is, in rem (`11rem`), when your cards are wider than the default.
+- `visibilityControls`: `false` when entries carry no visibility controls of their own (no strip on each card, no bulk "Display visibility" menu).
+- `entryColor`: `true` lets the owner pick a color in Edit mode. Each card gets it as the prop `color`, and a `calendar` chart shades its days with it.
+- `split`: lists a `date` field's entries as two labeled sections, nearest first for what is coming up.
+
+### Adopted passports
+
+Most passports get a table the app generates from their fields. A few core passports (Beacon Bits, Partiful) already have a table with real data, so the app must not create one: `reserved.json` marks them. It is a map from slug to details, and an entry with `adopted: { table, feeds? }` names the existing table and says whether the passport may have calendar feeds. Only maintainers edit it (see CODEOWNERS), and the app keeps the list that enforces it; `sync-plugins` refuses a passport whose entry here disagrees with the app's.
+
+For an adopted passport the checks work differently:
+
+- Its slug is allowed even though it is reserved, and `entryTable` must be exactly the table `reserved.json` names (it need not start with the slug).
+- Its fields may use a standard column's name, and its source may fill `visibility`.
+- It may use `dateView: false` (no masked date view) and `enrich`, a list of names of jobs the app runs for an entry as it comes into view (a flyer to find, who else went). The names are checked by the app; the code is the app's.
+- With `feeds: true` it may have a `feed` source (below).
+
+Nobody else can use `dateView`, `enrich` or a `feed` source. The device copy of an adopted table and its feeds table are described by the app, not by the registry, so a registry stays plain data.
+
 ### `source`
 
 For a passport whose entries come from somewhere else, not from the owner typing them in. You say what to read and which column each value fills; the app does the fetching, mapping and keeping the table in line, and none of your code runs. Entries from a source can't be added or edited by hand.
@@ -157,9 +188,9 @@ source: {
 }
 ```
 
-- `kind`: `pds`, the records of one collection in the owner's own AT Protocol repo.
+- `kind`: `pds`, the records of one collection in the owner's own AT Protocol repo. It is the only kind open to contributors. The app also has a `feed` kind (calendar URLs), but it fetches addresses through the app's own proxy, so only an adopted passport with `feeds: true` may have one (see *Adopted passports*), and which hosts it may use is a maintainer decision made in the app, never in a registry; open an issue if your passport needs one.
 - `collection`: the collection's NSID.
-- `map`: column → where in the record it comes from, a dotted path (`location.latitude`). Every column is one of your `fields`. A value can also be `{ path, default, type }`: `default` fills in when the record has nothing, and `type` is `text`, `number`, `integer`, `blob` or `blobs`.
+- `map`: column → where in the record it comes from, a dotted path (`location.latitude`). Every column is one of your `fields`. A value can also be `{ path, default, type }`: `default` fills in when the record has nothing, and `type` is `text`, `number`, `integer`, `blob` or `blobs`. A value can also have a `lookup` (`{ ACCEPTED: 'accepted' }` replaces one value by another; a value it doesn't list becomes empty) and a `trimSuffix` (cuts a literal ending off text, such as `| Partiful` off a title), both applied before the default.
 - `blob` turns an uploaded file (an image, say) into a link, kept as text; `blobs` does it for a list and keeps a JSON list of links, with `of` naming where the file is inside each item (`{ path: 'embed.images', type: 'blobs', of: 'image' }`). The column must be a `text` or `longtext` field.
 - `derive`: optional; a column filled by `{ when, equals, then, else }`, for a value a plain mapping can't give.
 - `place`: optional; `{ column, from, category }` gives each entry a place from the name in `from`.

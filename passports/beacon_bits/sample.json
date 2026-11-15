@@ -1,0 +1,5 @@
+[
+	{ "venue_name": "Corner Café", "venue_category": "Cafe", "shout": "Best flat white on the block", "rating": 4, "latitude": 40.7359, "longitude": -73.9911, "created_at": "2026-03-14" },
+	{ "venue_name": "Riverside Park", "venue_category": "Park", "shout": "Sunday loop along the water", "rating": 5, "latitude": 40.8008, "longitude": -73.9722, "created_at": "2026-04-02" },
+	{ "venue_name": "Rooftop Bar", "venue_category": "Bar", "rating": 3, "latitude": 40.7405, "longitude": -74.0082, "created_at": "2026-05-09" }
+]

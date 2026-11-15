@@ -1,0 +1,5 @@
+[
+	{ "ical_uid": "sample-picnic", "title": "Rooftop Sunset Picnic", "starts_at": "2026-06-14", "ends_at": "2026-06-14", "location": "Brooklyn, NY", "url": "https://partiful.com/e/sample-picnic", "rsvp_status": "accepted" },
+	{ "ical_uid": "sample-brunch", "title": "Birthday Brunch", "starts_at": "2026-05-03", "location": "Our place", "url": "https://partiful.com/e/sample-brunch", "rsvp_status": "tentative" },
+	{ "ical_uid": "sample-salon", "title": "Monthly Salon", "starts_at": "2026-04-19", "location": "Location available once RSVP'd", "url": "https://partiful.com/e/sample-salon" }
+]
