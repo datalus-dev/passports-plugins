@@ -178,6 +178,8 @@ describe('registry.ts', () => {
 	it('a select needs options', () => hasError(withRegistry((s) => s.replace("type: 'date'", "type: 'select'")), '"select" needs "options"'));
 	it('a color field passes, with or without a palette', () => {
 		expect(withRegistry((s) => s.replace("column: 'item_code'", "column: 'color', label: 'Color', type: 'color', card: 'color' }, { column: 'item_code'"))).toEqual([]);
+		expect(withRegistry((s) => s.replace("column: 'item_code'", "column: 'color', label: 'Color', type: 'color' }, { column: 'item_code'"))).toEqual([]);
+		expect(withRegistry((s) => s.replace("column: 'item_code'", "column: 'color', label: 'Color', type: 'color', card: 'color', options: [{ value: 'oklch(38% 0.15 275)', label: 'Indigo' }, { value: 'oklch(42% 0.09 150)', label: 'Forest' }, { value: 'oklch(46% 0.18 25)', label: 'Crimson' }] }, { column: 'item_code'"))).toEqual([]);
 		expect(withRegistry((s) => s.replace("column: 'item_code'", "column: 'color', label: 'Color', type: 'color', card: 'color', options: [{ value: 'oklch(40% 0.12 200)', label: 'Teal' }, { value: '#fa0', label: 'Amber' }, { value: '#0b5a3c', label: 'Pine' }] }, { column: 'item_code'"))).toEqual([]);
 	});
 	const colorField = (options) => withRegistry((s) => s.replace("column: 'item_code'", `column: 'color', label: 'Color', type: 'color', options: ${options} }, { column: 'item_code'`));
@@ -228,4 +230,42 @@ describe('the folder', () => {
 	it('a sample color must be in the palette', () => hasError(withColorSample("options: [{ value: '#fff', label: 'White' }]", '[{"item_name":"A","color":"#000"}]'), "must be one of the field's colors"));
 	it('a sample color without a palette must still be a color', () => hasError(withColorSample("card: 'color'", '[{"item_name":"A","color":"url(x)"}]'), "must be one of the field's colors"));
 	it('sample dates must be dates', () => hasError(check(({ write }) => write('sample.json', '[{"item_name":"A","visit_date":"yesterday"}]')), 'must be a date'));
+});
+
+describe('glyph.svg', () => {
+	const withGlyph = (svg) => check(({ write }) => write('glyph.svg', svg));
+	const VALID_GLYPH = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120"><path d="M0-40L30 40H-30Z" fill="currentColor" transform="translate(0 2)"/></svg>';
+
+	it('is optional when missing', () => expect(check()).toEqual([]));
+	it('accepts a valid monochrome SVG glyph', () => expect(withGlyph(VALID_GLYPH)).toEqual([]));
+	it('accepts basic geometry tags, none fill/stroke, and allowed transforms', () =>
+		expect(
+			withGlyph(
+				'<!-- pine --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g transform="scale(0.9) rotate(45 50 50)"><circle cx="50" cy="50" r="20" fill="none" stroke="currentColor" stroke-width="4"/><rect x="10" y="10" width="5" height="5" fill="currentColor"/></g></svg>'
+			)
+		).toEqual([]));
+	it('rejects files larger than 8192 bytes', () =>
+		hasError(withGlyph(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0" fill="currentColor"/><!-- ${'a'.repeat(8200)} --></svg>`), 'exceeds 8192 bytes'));
+	it('rejects DOCTYPE and XML processing instructions', () => {
+		hasError(withGlyph(`<!DOCTYPE svg>${VALID_GLYPH}`), 'DOCTYPE');
+		hasError(withGlyph(`<?xml version="1.0"?>${VALID_GLYPH}`), 'processing instructions');
+	});
+	it('rejects script and image elements', () => {
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script></svg>'), '<script>');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image width="10" height="10"/></svg>'), '<image>');
+	});
+	it('rejects event handlers and href attributes', () => {
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><circle cx="5" cy="5" r="4" fill="currentColor"/></svg>'), 'event handler attribute "onload"');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0" href="#x" fill="currentColor"/></svg>'), 'attribute "href" is not allowed');
+	});
+	it('rejects non-currentColor fill and stroke', () => {
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="0" y="0" width="5" height="5" fill="#123456"/></svg>'), 'must be "currentColor" or "none"');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="0" y="0" width="5" height="5" stroke="red"/></svg>'), 'must be "currentColor" or "none"');
+	});
+	it('rejects invalid transforms', () => {
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0" transform="dropShadow(1 2)"/></svg>'), 'is not allowed');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0" transform="translate(1 2 3)"/></svg>'), 'expects 1 or 2 numeric argument(s)');
+	});
+	it('rejects entity-encoded payloads in attributes', () =>
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="&#x4d;0 0" fill="currentColor"/></svg>'), 'entity reference'));
 });

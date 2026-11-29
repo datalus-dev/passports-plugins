@@ -38,7 +38,18 @@ export default {
 		{ column: 'park_name', label: 'Park', type: 'lookup', required: true, dataset: 'parks', show: 'label', sub: 'state', find: ['label', 'name', 'code', 'state'], fill: { park_code: 'code', park_label: 'label' } },
 		{ column: 'park_code', label: 'Park code', type: 'text', card: 'code' },
 		{ column: 'park_label', label: 'Park label', type: 'text', card: 'title' },
-		{ column: 'visit_date', label: 'Visited', type: 'date', card: 'date' }
+		{ column: 'visit_date', label: 'Visited', type: 'date', card: 'date' },
+		{
+			column: 'color',
+			label: 'Color',
+			type: 'color',
+			card: 'color',
+			options: [
+				{ value: 'oklch(38% 0.15 275)', label: 'Indigo' },
+				{ value: 'oklch(42% 0.09 150)', label: 'Forest' },
+				{ value: 'oklch(46% 0.18 25)', label: 'Crimson' }
+			]
+		}
 	],
 
 	// Progress toward all 64: a ring, and a grid with a slot for each park. A park counts once, however often it is visited.

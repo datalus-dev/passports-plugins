@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'svelte/compiler';
 import { parseRegistry } from './lib/registry-literal.mjs';
 import { parseCsv } from './lib/csv.mjs';
+import { checkGlyphSvg } from './lib/glyph-svg.mjs';
 import {
 	ALLOWED_IMPORTS,
 	AUTHOR_KEYS,
@@ -41,6 +42,7 @@ import {
 	LIMITS,
 	MAX_FILTERS,
 	NSID_RE,
+	OPTIONAL_PLUGIN_FILES,
 	PLACE_CATEGORY_RE,
 	PLOT_KEYS,
 	PLOT_KINDS,
@@ -180,14 +182,18 @@ export function validatePlugin(dir, { reserved = [] } = {}) {
 
 	if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return { slug: folder, errors: [`${dir} is not a folder`] };
 
-	// Layout: registry.ts, sample.json, cards/*.svelte and nothing else.
+	// Layout: registry.ts, sample.json, optional glyph.svg, cards/*.svelte and data/*.csv.
 	const entries = fs.readdirSync(dir, { withFileTypes: true });
 	for (const e of entries) {
 		if (e.isDirectory() && (e.name === 'cards' || e.name === DATA_DIR)) continue;
-		if (e.isFile() && PLUGIN_FILES.includes(e.name)) continue;
-		fail(`unexpected ${e.isDirectory() ? 'folder' : 'file'} "${e.name}" (a plugin has registry.ts, sample.json, cards/ and, if it has datasets, data/)`);
+		if (e.isFile() && (PLUGIN_FILES.includes(e.name) || OPTIONAL_PLUGIN_FILES.includes(e.name))) continue;
+		fail(`unexpected ${e.isDirectory() ? 'folder' : 'file'} "${e.name}" (a plugin has registry.ts, sample.json, cards/, optional glyph.svg and, if it has datasets, data/)`);
 	}
 	for (const f of PLUGIN_FILES) if (!fs.existsSync(path.join(dir, f))) fail(`missing ${f}`);
+	const glyphPath = path.join(dir, 'glyph.svg');
+	if (fs.existsSync(glyphPath) && fs.statSync(glyphPath).isFile()) {
+		for (const msg of checkGlyphSvg(fs.readFileSync(glyphPath, 'utf8'))) fail(`glyph.svg: ${msg}`);
+	}
 	const cardsDir = path.join(dir, 'cards');
 	const cardFiles = fs.existsSync(cardsDir) ? fs.readdirSync(cardsDir) : [];
 	for (const f of cardFiles) if (!f.endsWith('.svelte')) fail(`cards/${f}: only .svelte files belong in cards/`);

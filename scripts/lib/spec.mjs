@@ -95,7 +95,7 @@ export const REQUIRED_REGISTRY_KEYS = [
 	'license'
 ];
 
-export const LIMITS = { fields: 20, plots: 6, sourceColumns: 20, authors: 10, selectOptions: 30, colorOptions: 12, sample: 12, registryBytes: 20_000, cardBytes: 30_000, sampleBytes: 20_000, datasets: 3, datasetColumns: 6, datasetRows: 1000, datasetBytes: 100_000, datasetCell: 200 };
+export const LIMITS = { fields: 20, plots: 6, sourceColumns: 20, authors: 10, selectOptions: 30, colorOptions: 12, sample: 12, registryBytes: 20_000, cardBytes: 30_000, sampleBytes: 20_000, glyphBytes: 8192, datasets: 3, datasetColumns: 6, datasetRows: 1000, datasetBytes: 100_000, datasetCell: 200 };
 
 // The manifest: who made the passport and under what terms. Shown wherever the passport is credited.
 // A passport is copied into the app and published, so its license has to allow that; these are the permissive ones.
@@ -142,6 +142,7 @@ export const DAISY_CLASSES = [
 ];
 
 export const PLUGIN_FILES = ['registry.ts', 'sample.json'];
+export const OPTIONAL_PLUGIN_FILES = ['glyph.svg'];
 
 // A dataset is a read-only list the passport ships next to its registry (a list of parks to pick from). Its file lives
 // in the passport's own data/ folder and nowhere else; its table is named <slug>_<dataset>, so it can't touch another
