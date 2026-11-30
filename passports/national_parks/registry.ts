@@ -46,8 +46,8 @@ export default {
 			card: 'color',
 			options: [
 				{ value: 'oklch(38% 0.15 275)', label: 'Indigo' },
-				{ value: 'oklch(42% 0.09 150)', label: 'Forest' },
-				{ value: 'oklch(46% 0.18 25)', label: 'Crimson' }
+				{ value: 'oklch(42% 0.09 150)', label: 'Pine' },
+				{ value: 'oklch(46% 0.18 25)', label: 'Cardinal' }
 			]
 		}
 	],
