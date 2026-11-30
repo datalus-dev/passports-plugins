@@ -1,5 +1,5 @@
 * @teonbrooks
 
 # The list of core slugs that community passports may not use, and which of them read a table that already exists
-# (`adopted`) and may have calendar feeds (`feeds`), is a maintainer decision.
+# (`table`) and may have calendar feeds (`feeds`), is a maintainer decision.
 /reserved.json @teonbrooks

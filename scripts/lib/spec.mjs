@@ -72,8 +72,8 @@ export const PLOT_KEYS = ['slug', 'kind', 'name', 'title', 'lat', 'lon', 'label'
 export const NOUN_RE = /^[a-z][a-z -]{0,19}$/;
 // A source says where entries come from when the owner doesn't type them in; the app does the fetching, mapping and
 // mirroring into the passport's table, so no passport code runs. Keep in step with src/lib/passport-source.ts in the app.
-// `feed` (calendar URLs) is for adopted passports only: it fetches addresses through the app's proxy, so a maintainer
-// decides which passports may have it (adopted.json says `feeds: true`) and which hosts they may use (kept in the app).
+// `feed` (calendar URLs) is for reserved passports with their own table only: it fetches addresses through the app's proxy, so a maintainer
+// decides which passports may have it (reserved.json says `feeds: true`) and which hosts they may use (kept in the app).
 export const SOURCE_KINDS = ['pds', 'feed'];
 export const SOURCE_KEYS = ['kind', 'collection', 'map', 'derive', 'place', 'format', 'key'];
 export const SOURCE_VALUE_KEYS = ['path', 'default', 'type', 'of', 'lookup', 'trimSuffix'];
@@ -88,15 +88,15 @@ export const SPLIT_KEYS = ['column', 'upcoming', 'past'];
 export const CARD_WIDTH_RE = /^\d{1,2}(\.\d{1,2})?rem$/;
 
 // `enrich` names jobs the app runs for an entry as it comes into view (a flyer to find, who else went). They are the
-// app's own, listed there; here only the names are checked, and only an adopted passport may use them.
+// app's own, listed there; here only the names are checked, and only a reserved passport may use them.
 export const ENRICHER_RE = /^[a-z][a-z0-9_]{1,40}$/;
 export const MAX_ENRICHERS = 8;
 
-// adopted.json: the passports that read a table that already exists instead of one generated from their fields. It is
+// reserved.json: the core passports that read a table that already exists instead of one generated from their fields. It is
 // maintainer-owned like reserved.json (see CODEOWNERS), and the app keeps the list that enforces it; `sync-plugins`
-// refuses a passport whose entry here disagrees with the app's. An entry names the existing table, and `feeds: true`
+// refuses a passport whose entry here disagrees with the app's. An entry is { table, feeds? }: it names the existing table, and `feeds: true`
 // when the passport may have calendar feeds. Contributors can't add to it.
-export const ADOPTED_KEYS = ['table', 'feeds'];
+export const RESERVED_KEYS = ['table', 'feeds'];
 export const DERIVE_KEYS = ['when', 'equals', 'then', 'else'];
 export const NSID_RE = /^[a-z][a-z0-9-]*(\.[a-z][a-zA-Z0-9-]*){2,}$/;
 export const RECORD_PATH_RE = /^[a-zA-Z$][a-zA-Z0-9_$]*(\.[a-zA-Z$][a-zA-Z0-9_$]*)*$/;

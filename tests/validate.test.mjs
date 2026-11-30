@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { adoptedFrom, checkReserved, loadReserved, reservedMap, validatePlugin } from '../scripts/validate-plugin.mjs';
+import { reservedTablesFrom, checkReserved, loadReserved, reservedMap, validatePlugin } from '../scripts/validate-plugin.mjs';
 import { writeSamplePlugin } from './helpers/sample-plugin.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -152,9 +152,9 @@ describe('source', () => {
 
 describe('tables', () => {
 	// A passport always gets a table generated from its fields. Reading a table that already exists is decided by the
-	// app, which keeps that list itself (src/lib/adopted-passports.ts), so nothing here can claim it.
-	it('cannot be adopted by a registry', () =>
-		hasError(withRegistry((s) => s.replace('hasVisibility: true,', "hasVisibility: true,\n\tadopt: { conflictKey: 'user_id,id' },")), 'unknown key "adopt"'));
+	// app, which keeps that list itself (src/lib/reserved-passports.ts), so nothing here can claim it.
+	it('cannot be made a reserved passport by a registry', () =>
+		hasError(withRegistry((s) => s.replace('hasVisibility: true,', "hasVisibility: true,\n\treserved: { conflictKey: 'user_id,id' },")), 'unknown key "reserved"'));
 	it('must be named after the passport', () => hasError(withRegistry((s) => s.replace('sample_club_visits', 'existing_table')), '"entryTable" must start with "sample_club_"'));
 	it('may not declare a standard column as a field', () =>
 		hasError(withRegistry((s) => s.replace("{ column: 'item_code'", "{ column: 'atproto_uri', label: 'Link', type: 'text' },\n\t\t{ column: 'item_code'")), 'standard column'));
@@ -294,17 +294,17 @@ describe('reserved.json', () => {
 	it('is valid', () => expect(checkReserved(reserved)).toEqual([]));
 	it('lists the core passports, and says which of them read an existing table', () => {
 		expect(Object.keys(reserved)).toContain('travel');
-		expect(adoptedFrom(reserved)).toEqual({
+		expect(reservedTablesFrom(reserved)).toEqual({
 			beacon_bits: { table: 'beacon_bits' },
 			partiful: { table: 'partiful_events', feeds: true }
 		});
 	});
-	it('makes an adopted passport a reserved one by construction', () => {
-		for (const slug of Object.keys(adoptedFrom(reserved))) expect(Object.keys(reserved)).toContain(slug);
+	it('keeps a passport with an existing table on the list by construction', () => {
+		for (const slug of Object.keys(reservedTablesFrom(reserved))) expect(Object.keys(reserved)).toContain(slug);
 	});
 	it('still loads as a plain list of slugs', () => {
 		expect(reservedMap(['travel', 'tickets'])).toEqual({ travel: {}, tickets: {} });
-		expect(adoptedFrom(['travel'])).toEqual({});
+		expect(reservedTablesFrom(['travel'])).toEqual({});
 		expect(checkReserved(['travel', 'tickets'])).toEqual([]);
 	});
 	it('catches a bad entry', () => {
@@ -312,67 +312,67 @@ describe('reserved.json', () => {
 			'Bad Slug': {},
 			travel: 'yes',
 			tickets: { other: 1 },
-			raver: { adopted: { table: 'Raver Rows' } },
-			camino: { adopted: { table: 'camino_rows', feeds: 'yes', extra: true } },
-			amtrak: { adopted: 5 }
+			raver: { table: 'Raver Rows' },
+			camino: { table: 'camino_rows', feeds: 'yes', extra: true },
+			amtrak: { feeds: true }
 		}).join('\n');
 		expect(problems).toContain('reserved.json: Bad Slug: not a safe slug');
-		expect(problems).toContain('travel: must be {} or { adopted: { table } }');
+		expect(problems).toContain('travel: must be {} or { table }');
 		expect(problems).toContain('tickets: unknown key "other"');
-		expect(problems).toContain('raver: adopted: "table" must be the existing table\'s name');
-		expect(problems).toContain('camino: adopted: "feeds" is true or left out');
-		expect(problems).toContain('camino: adopted: unknown key "extra"');
-		expect(problems).toContain('amtrak: "adopted" must be { table }');
+		expect(problems).toContain('raver: "table" must be the existing table\'s name');
+		expect(problems).toContain('camino: "feeds" is true or left out');
+		expect(problems).toContain('camino: unknown key "extra"');
+		expect(problems).toContain('amtrak: "feeds" needs a "table"');
 	});
 });
 
-describe('an adopted passport', () => {
-	const asAdopted = (edit, adopted = { table: 'legacy_visits' }) =>
+describe('a reserved passport that reads an existing table', () => {
+	const asReserved = (edit, entry = { table: 'legacy_visits' }) =>
 		check(
 			({ read, write, ...rest }) => {
 				write('registry.ts', read('registry.ts').replace("slug: 'sample_club'", "slug: 'old_table'").replace('sample_club_visits', 'legacy_visits'));
 				edit?.({ read, write, ...rest });
 			},
 			'old_table',
-			{ reserved: { ...reserved, old_table: { adopted } } }
+			{ reserved: { ...reserved, old_table: entry } }
 		);
-	it('may use a slug that is on the reserved list', () => expect(asAdopted()).toEqual([]));
-	it('is refused that slug when it is not adopted', () => {
+	it('may use a slug that is on the reserved list', () => expect(asReserved()).toEqual([]));
+	it('is refused that slug when it has no table of its own', () => {
 		hasError(check(({ read, write }) => write('registry.ts', read('registry.ts').replace("slug: 'sample_club'", "slug: 'old_table'").replace('sample_club_visits', 'old_table_visits')), 'old_table', { reserved: { ...reserved, old_table: {} } }), 'core passport or a reserved name');
 	});
-	it('must read the exact table adopted lists, not another one', () => {
-		hasError(asAdopted(undefined, { table: 'some_other_table' }), '"entryTable" must be "some_other_table", the existing table');
-		hasError(asAdopted(({ read, write }) => write('registry.ts', read('registry.ts').replace('legacy_visits', 'old_table_visits'))), '"entryTable" must be "legacy_visits"');
+	it('must read the exact table reserved.json lists, not another one', () => {
+		hasError(asReserved(undefined, { table: 'some_other_table' }), '"entryTable" must be "some_other_table", the existing table');
+		hasError(asReserved(({ read, write }) => write('registry.ts', read('registry.ts').replace('legacy_visits', 'old_table_visits'))), '"entryTable" must be "legacy_visits"');
 	});
 	it('is not held to the prefix a generated table has', () => {
-		expect(asAdopted().join()).not.toContain('must start with');
+		expect(asReserved().join()).not.toContain('must start with');
 		hasError(check(({ read, write }) => write('registry.ts', read('registry.ts').replace('sample_club_visits', 'legacy_visits'))), '"entryTable" must start with "sample_club_"');
 	});
 	it('may name a field after a standard column, which a generated table already has', () => {
 		const add = ({ read, write }) => write('registry.ts', read('registry.ts').replace("fields: [", "fields: [\n\t\t{ column: 'note', label: 'Note', type: 'text' },"));
-		expect(asAdopted(add)).toEqual([]);
+		expect(asReserved(add)).toEqual([]);
 		hasError(withRegistry((t) => t.replace("fields: [", "fields: [\n\t\t{ column: 'note', label: 'Note', type: 'text' },")), '"note" is a standard column');
 	});
 	it('may fill the visibility column from its source, which a field list never names', () => {
 		const fill = ({ read, write }) => write('registry.ts', read('registry.ts').replace('license:', "source: { kind: 'pds', collection: 'app.example.thing', map: { item_name: 'name', visibility: { path: 'visibility', default: 'public' } } },\n\tlicense:"));
-		expect(asAdopted(fill)).toEqual([]);
+		expect(asReserved(fill)).toEqual([]);
 		hasError(withRegistry((t) => t.replace('license:', "source: { kind: 'pds', collection: 'app.example.thing', map: { item_name: 'name', visibility: 'visibility' } },\n\tlicense:")), 'source.map.visibility: "visibility" is not a field');
 	});
 	it('may say it has no masked date view and name the jobs the app runs for an entry', () => {
 		const add = (extra) => ({ read, write }) => write('registry.ts', read('registry.ts').replace('license:', `${extra},\n\tlicense:`));
-		expect(asAdopted(add('dateView: false'))).toEqual([]);
-		expect(asAdopted(add("enrich: ['some_job', 'other_job']"))).toEqual([]);
-		hasError(asAdopted(add('dateView: true')), '"dateView" can only be false');
+		expect(asReserved(add('dateView: false'))).toEqual([]);
+		expect(asReserved(add("enrich: ['some_job', 'other_job']"))).toEqual([]);
+		hasError(asReserved(add('dateView: true')), '"dateView" can only be false');
 	});
 	it('is the only kind of passport that may', () => {
-		hasError(withRegistry((t) => t.replace('license:', 'dateView: false,\n\tlicense:')), '"dateView" is only for an adopted passport');
-		hasError(withRegistry((t) => t.replace('license:', "enrich: ['some_job'],\n\tlicense:")), '"enrich" is only for an adopted passport');
+		hasError(withRegistry((t) => t.replace('license:', 'dateView: false,\n\tlicense:')), '"dateView" is only for a reserved passport');
+		hasError(withRegistry((t) => t.replace('license:', "enrich: ['some_job'],\n\tlicense:")), '"enrich" is only for a reserved passport');
 	});
 	it('can have its enrichers named only as plain, distinct names', () => {
 		const add = (extra) => ({ read, write }) => write('registry.ts', read('registry.ts').replace('license:', `${extra},\n\tlicense:`));
-		hasError(asAdopted(add("enrich: ['Bad Name']")), 'enrich: "Bad Name" must be a plain name');
-		hasError(asAdopted(add("enrich: ['a_job', 'a_job']")), 'enrich: "a_job" is listed twice');
-		hasError(asAdopted(add('enrich: []')), '"enrich" must be a list of 1 to 8 names');
+		hasError(asReserved(add("enrich: ['Bad Name']")), 'enrich: "Bad Name" must be a plain name');
+		hasError(asReserved(add("enrich: ['a_job', 'a_job']")), 'enrich: "a_job" is listed twice');
+		hasError(asReserved(add('enrich: []')), '"enrich" must be a list of 1 to 8 names');
 	});
 });
 
@@ -477,12 +477,12 @@ describe('a feed source', () => {
 } as const;
 `;
 	const SAMPLE = '[{ "ical_uid": "a", "title": "T", "starts_at": "2026-01-01" }]';
-	const run = (source, adopted = { table: 'cal_events_legacy', feeds: true }) =>
-		check(({ write }) => { write('registry.ts', REGISTRY('', source)); write('sample.json', SAMPLE); }, 'cal_events', { reserved: { ...reserved, cal_events: adopted ? { adopted } : {} } });
+	const run = (source, entry = { table: 'cal_events_legacy', feeds: true }) =>
+		check(({ write }) => { write('registry.ts', REGISTRY('', source)); write('sample.json', SAMPLE); }, 'cal_events', { reserved: { ...reserved, cal_events: entry ?? {} } });
 	const withMap = (mapBody, rest = "kind: 'feed', format: 'ical', key: 'ical_uid'") => run(`{ ${rest}, map: { ical_uid: 'UID', ${mapBody} } }`);
 
-	it('is accepted for a passport adopted with feeds', () => expect(run()).toEqual([]));
-	it('is refused for a passport that is not adopted, or adopted without feeds', () => {
+	it('is accepted for a passport that reads an existing table with feeds', () => expect(run()).toEqual([]));
+	it('is refused for a passport with no table of its own, or a table without feeds', () => {
 		hasError(run(undefined, null), '"feed" sources are not open to contributors yet');
 		hasError(run(undefined, { table: 'cal_events_legacy' }), '"feed" sources are not open to contributors yet');
 	});

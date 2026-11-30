@@ -163,18 +163,18 @@ split: { column: 'starts_at', upcoming: 'Upcoming', past: 'Past' }
 - `entryColor`: `true` lets the owner pick a color in Edit mode. Each card gets it as the prop `color`, and a `calendar` chart shades its days with it.
 - `split`: lists a `date` field's entries as two labeled sections, nearest first for what is coming up.
 
-### Adopted passports
+### Reserved passports that read an existing table
 
-Most passports get a table the app generates from their fields. A few core passports (Beacon Bits, Partiful) already have a table with real data, so the app must not create one: `reserved.json` marks them. It is a map from slug to details, and an entry with `adopted: { table, feeds? }` names the existing table and says whether the passport may have calendar feeds. Only maintainers edit it (see CODEOWNERS), and the app keeps the list that enforces it; `sync-plugins` refuses a passport whose entry here disagrees with the app's.
+Most passports get a table the app generates from their fields. A few core passports (Beacon Bits, Partiful) already have a table with real data, so the app must not create one: `reserved.json` marks them. It is a map from slug to details, and an entry of the form `{ table, feeds? }` names the existing table and says whether the passport may have calendar feeds. Only maintainers edit it (see CODEOWNERS), and the app keeps the list that enforces it; `sync-plugins` refuses a passport whose entry here disagrees with the app's.
 
-For an adopted passport the checks work differently:
+For a reserved passport with its own table the checks work differently:
 
 - Its slug is allowed even though it is reserved, and `entryTable` must be exactly the table `reserved.json` names (it need not start with the slug).
 - Its fields may use a standard column's name, and its source may fill `visibility`.
 - It may use `dateView: false` (no masked date view) and `enrich`, a list of names of jobs the app runs for an entry as it comes into view (a flyer to find, who else went). The names are checked by the app; the code is the app's.
 - With `feeds: true` it may have a `feed` source (below).
 
-Nobody else can use `dateView`, `enrich` or a `feed` source. The device copy of an adopted table and its feeds table are described by the app, not by the registry, so a registry stays plain data.
+Nobody else can use `dateView`, `enrich` or a `feed` source. The device copy of a reserved passport's table and its feeds table are described by the app, not by the registry, so a registry stays plain data.
 
 ### `source`
 
@@ -188,7 +188,7 @@ source: {
 }
 ```
 
-- `kind`: `pds`, the records of one collection in the owner's own AT Protocol repo. It is the only kind open to contributors. The app also has a `feed` kind (calendar URLs), but it fetches addresses through the app's own proxy, so only an adopted passport with `feeds: true` may have one (see *Adopted passports*), and which hosts it may use is a maintainer decision made in the app, never in a registry; open an issue if your passport needs one.
+- `kind`: `pds`, the records of one collection in the owner's own AT Protocol repo. It is the only kind open to contributors. The app also has a `feed` kind (calendar URLs), but it fetches addresses through the app's own proxy, so only a reserved passport with `feeds: true` may have one (see *Reserved passports that read an existing table*), and which hosts it may use is a maintainer decision made in the app, never in a registry; open an issue if your passport needs one.
 - `collection`: the collection's NSID.
 - `map`: column → where in the record it comes from, a dotted path (`location.latitude`). Every column is one of your `fields`. A value can also be `{ path, default, type }`: `default` fills in when the record has nothing, and `type` is `text`, `number`, `integer`, `blob` or `blobs`. A value can also have a `lookup` (`{ ACCEPTED: 'accepted' }` replaces one value by another; a value it doesn't list becomes empty) and a `trimSuffix` (cuts a literal ending off text, such as `| Partiful` off a title), both applied before the default.
 - `blob` turns an uploaded file (an image, say) into a link, kept as text; `blobs` does it for a list and keeps a JSON list of links, with `of` naming where the file is inside each item (`{ path: 'embed.images', type: 'blobs', of: 'image' }`). The column must be a `text` or `longtext` field.

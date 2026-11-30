@@ -36,7 +36,7 @@ import {
 	FORBIDDEN_ELEMENTS,
 	FORBIDDEN_IDENTIFIERS,
 	FORBIDDEN_SVELTE_NODES,
-	ADOPTED_KEYS,
+	RESERVED_KEYS,
 	CARD_WIDTH_RE,
 	DERIVE_KEYS,
 	ENRICHER_RE,
@@ -74,9 +74,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * reserved.json: the slugs of core passports and reserved names, which a contributor can't take. It is a map from slug
- * to details, and a core passport that reads a table that already exists says so with an `adopted` entry (see
- * ADOPTED_KEYS in lib/spec.mjs). The older form, a plain list of slugs, still loads.
- * @returns {Record<string, { adopted?: { table: string, feeds?: boolean } }>}
+ * to details: {} for a plain reserved slug, or { table, feeds? } for a core passport that reads a table that already
+ * exists (see RESERVED_KEYS in lib/spec.mjs). The older form, a plain list of slugs, still loads.
+ * @returns {Record<string, { table?: string, feeds?: boolean }>}
  */
 export function loadReserved(root = ROOT) {
 	const file = path.join(root, 'reserved.json');
@@ -88,41 +88,30 @@ export function reservedMap(reserved) {
 	return Array.isArray(reserved) ? Object.fromEntries(reserved.map((slug) => [slug, {}])) : (reserved ?? {});
 }
 
-/** The adopted passports in a reserved list: slug → { table, feeds? }. */
-export function adoptedFrom(reserved) {
-	return Object.fromEntries(
-		Object.entries(reservedMap(reserved))
-			.filter(([, entry]) => entry && typeof entry === 'object' && entry.adopted)
-			.map(([slug, entry]) => [slug, entry.adopted])
-	);
+/** The reserved passports that read an existing table: slug → { table, feeds? }. */
+export function reservedTablesFrom(reserved) {
+	return Object.fromEntries(Object.entries(reservedMap(reserved)).filter(([, entry]) => entry && typeof entry === 'object' && 'table' in entry));
 }
 
 /**
- * Problems with reserved.json itself. Each key is a safe slug; an entry is {} or { adopted: { table, feeds? } }, where
- * `table` is the existing table's name and `feeds: true` says the passport may have calendar feeds.
+ * Problems with reserved.json itself. Each key is a safe slug; an entry is {} or { table, feeds? }, where `table` is
+ * the existing table's name and `feeds: true` says the passport may have calendar feeds.
  * @returns {string[]}
  */
 export function checkReserved(reserved) {
 	const problems = [];
-	if (!reserved || typeof reserved !== 'object') return ['reserved.json must be an object of slug: { adopted? } (or a list of slugs)'];
+	if (!reserved || typeof reserved !== 'object') return ['reserved.json must be an object of slug: { table?, feeds? } (or a list of slugs)'];
 	for (const [slug, entry] of Object.entries(reservedMap(reserved))) {
 		const w = `reserved.json: ${slug}`;
 		if (!SLUG_RE.test(slug)) problems.push(`${w}: not a safe slug`);
 		if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-			problems.push(`${w}: must be {} or { adopted: { table } }`);
+			problems.push(`${w}: must be {} or { table }`);
 			continue;
 		}
-		for (const k of Object.keys(entry)) if (k !== 'adopted') problems.push(`${w}: unknown key "${k}" (only "adopted")`);
-		if ('adopted' in entry) {
-			const a = entry.adopted;
-			if (!a || typeof a !== 'object' || Array.isArray(a)) {
-				problems.push(`${w}: "adopted" must be { table }`);
-				continue;
-			}
-			for (const k of Object.keys(a)) if (!ADOPTED_KEYS.includes(k)) problems.push(`${w}: adopted: unknown key "${k}" (allowed: ${ADOPTED_KEYS.join(', ')})`);
-			if (typeof a.table !== 'string' || !TABLE_RE.test(a.table)) problems.push(`${w}: adopted: "table" must be the existing table's name`);
-			if ('feeds' in a && a.feeds !== true) problems.push(`${w}: adopted: "feeds" is true or left out`);
-		}
+		for (const k of Object.keys(entry)) if (!RESERVED_KEYS.includes(k)) problems.push(`${w}: unknown key "${k}" (allowed: ${RESERVED_KEYS.join(', ')})`);
+		if ('feeds' in entry && !('table' in entry)) problems.push(`${w}: "feeds" needs a "table"`);
+		if ('table' in entry && (typeof entry.table !== 'string' || !TABLE_RE.test(entry.table))) problems.push(`${w}: "table" must be the existing table's name`);
+		if ('feeds' in entry && entry.feeds !== true) problems.push(`${w}: "feeds" is true or left out`);
 	}
 	return problems;
 }
@@ -236,7 +225,7 @@ function checkCard(file, source, errors) {
  */
 export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 	const reserved = Object.keys(reservedMap(reservedList));
-	const adopted = adoptedFrom(reservedList);
+	const reservedTables = reservedTablesFrom(reservedList);
 	const errors = [];
 	const folder = path.basename(dir);
 	const fail = (msg) => errors.push(msg);
@@ -276,15 +265,15 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 	for (const k of REQUIRED_REGISTRY_KEYS) if (!(k in reg)) r(`missing "${k}"`);
 
 	const slug = typeof reg.slug === 'string' ? reg.slug : folder;
-	// An adopted passport reads a table that already exists. adopted.json (maintainer-owned) says so, never the registry.
-	const adoption = Object.hasOwn(adopted, slug) ? adopted[slug] : undefined;
+	// A reserved passport reads a table that already exists. reserved.json (maintainer-owned) says so, never the registry.
+	const reservedTable = Object.hasOwn(reservedTables, slug) ? reservedTables[slug] : undefined;
 	if (typeof reg.slug !== 'string' || !SLUG_RE.test(reg.slug)) r('"slug" must be lowercase letters, digits and underscores, starting with a letter (2 to 32 characters)');
 	else {
 		if (reg.slug !== folder) r(`"slug" is "${reg.slug}" but the folder is "${folder}"; they must match`);
-		if (reserved.includes(reg.slug) && !adoption) r(`"${reg.slug}" is the slug of a core passport or a reserved name`);
+		if (reserved.includes(reg.slug) && !reservedTable) r(`"${reg.slug}" is the slug of a core passport or a reserved name`);
 	}
-	// Only an adopted passport may use what belongs to an existing table or to the app's own jobs.
-	for (const k of ['dateView', 'enrich']) if (k in reg && !adoption) r(`"${k}" is only for an adopted passport (adopted.json); open an issue if yours needs it`);
+	// Only a reserved passport may use what belongs to an existing table or to the app's own jobs.
+	for (const k of ['dateView', 'enrich']) if (k in reg && !reservedTable) r(`"${k}" is only for a reserved passport with its own table (reserved.json); open an issue if yours needs it`);
 	if ('dateView' in reg && reg.dateView !== false) r('"dateView" can only be false (an existing table with no masked date view)');
 	for (const k of ['emoji', 'name', 'description', 'entryName', 'entriesTitle']) {
 		if (k in reg && (typeof reg[k] !== 'string' || !reg[k].trim() || reg[k].length > 120)) r(`"${k}" must be a short non-empty string`);
@@ -294,8 +283,8 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 	if ('folioName' in reg && reg.folioName !== null) r('"folioName" must be null (folios are not supported yet)');
 
 	if (typeof reg.entryTable !== 'string' || !TABLE_RE.test(reg.entryTable)) r('"entryTable" must be lowercase letters, digits and underscores');
-	else if (adoption) {
-		if (reg.entryTable !== adoption.table) r(`"entryTable" must be "${adoption.table}", the existing table adopted.json lists for "${slug}"`);
+	else if (reservedTable) {
+		if (reg.entryTable !== reservedTable.table) r(`"entryTable" must be "${reservedTable.table}", the existing table reserved.json lists for "${slug}"`);
 	} else if (typeof reg.slug === 'string' && !reg.entryTable.startsWith(`${reg.slug}_`)) r(`"entryTable" must start with "${reg.slug}_"`);
 
 	// manifest: authors, license, repository
@@ -408,7 +397,7 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 			for (const k of Object.keys(f)) if (!FIELD_KEYS.includes(k)) r(`${w}: unknown key "${k}"`);
 			if (typeof f.column !== 'string' || !COLUMN_RE.test(f.column)) return r(`${w}: "column" must be lowercase letters, digits and underscores`);
 			// A table we generate has the standard columns; an existing one has whatever columns it has.
-			if (!adoption && STANDARD_COLUMNS.includes(f.column)) r(`${w}: "${f.column}" is a standard column every passport already has`);
+			if (!reservedTable && STANDARD_COLUMNS.includes(f.column)) r(`${w}: "${f.column}" is a standard column every passport already has`);
 			if (columns.has(f.column)) r(`${w}: column "${f.column}" is declared twice`);
 			columns.set(f.column, f);
 			if (typeof f.label !== 'string' || !f.label.trim() || f.label.length > 40) r(`${w}: "label" must be a short non-empty string`);
@@ -562,9 +551,9 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 			if (!SOURCE_KINDS.includes(s.kind)) r(`${w}: "kind" must be one of ${SOURCE_KINDS.join(', ')}`);
 			const feed = s.kind === 'feed';
 			// The app has a feed source (calendar URLs), but it fetches addresses through the app's own proxy, so which
-			// passports may have one is a maintainer decision (adopted.json in reserved.json), and which hosts they may use
+			// passports may have one is a maintainer decision (reserved.json), and which hosts they may use
 			// is kept in the app, never in a registry.
-			if (feed && !adoption?.feeds) r(`${w}: "feed" sources are not open to contributors yet: they fetch URLs through the app's proxy, so a maintainer sets up the hosts and the passport (open an issue)`);
+			if (feed && !reservedTable?.feeds) r(`${w}: "feed" sources are not open to contributors yet: they fetch URLs through the app's proxy, so a maintainer sets up the hosts and the passport (open an issue)`);
 			if (feed) {
 				if (!FEED_FORMATS.includes(s.format)) r(`${w}: "format" must be one of ${FEED_FORMATS.join(', ')}`);
 				for (const k of ['collection', 'derive', 'place']) if (k in s) r(`${w}: a feed source takes no "${k}"`);
@@ -575,7 +564,7 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 			// A mapped column is one of the passport's own fields; the host sets id, user_id and the atproto columns.
 			const column = (where, c) => {
 				// An existing table has a visibility column every entry carries, which a source may fill; it isn't a field.
-				if (!columns.has(c) && !(adoption && c === 'visibility')) r(`${where}: "${c}" is not a field`);
+				if (!columns.has(c) && !(reservedTable && c === 'visibility')) r(`${where}: "${c}" is not a field`);
 			};
 			const mapped = s.map && typeof s.map === 'object' && !Array.isArray(s.map) ? Object.entries(s.map) : null;
 			if (!mapped || mapped.length === 0 || mapped.length > LIMITS.sourceColumns) r(`${w}: "map" must list 1 to ${LIMITS.sourceColumns} columns`);

@@ -10,8 +10,8 @@ export default {
 	entryTable: 'partiful_events',
 	hasVisibility: true,
 	dateFields: ['starts_at', 'ends_at'],
-	// Events come from the iCal calendars the owner adds (the feeds are the adopted `partiful_sources` table, see
-	// src/lib/adopted-passports.ts). A re-sync updates an event by its calendar UID and never touches its visibility.
+	// Events come from the iCal calendars the owner adds (the feeds are the reserved passport's `partiful_sources` table, see
+	// src/lib/reserved-passports.ts). A re-sync updates an event by its calendar UID and never touches its visibility.
 	source: {
 		kind: 'feed',
 		format: 'ical',
@@ -50,7 +50,7 @@ export default {
 		{ column: 'poster_source_url', label: 'Flyer source', type: 'text', card: 'poster_source_url', search: false }
 	],
 	// The device copy of the events and of the calendars list is described by the host with the rest of what it knows
-	// about these existing tables (src/lib/adopted-passports.ts), so this stays plain data.
+	// about these existing tables (src/lib/reserved-passports.ts), so this stays plain data.
 	// The manifest: who made it and under what terms (credited wherever the passport is shown).
 	authors: [{ name: 'Teon L. Brooks', url: 'https://teonbrooks.com', did: 'did:plc:yl7wcldipsfnjdww2jg5mnrv' }],
 	license: 'MIT'

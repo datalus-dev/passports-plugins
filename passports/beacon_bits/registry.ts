@@ -19,7 +19,7 @@ export default {
 		{ slug: 'beacon_map', kind: 'map', name: 'Map', title: 'Check-in Map', lat: 'latitude', lon: 'longitude', label: 'venue_name', sublabel: 'venue_category', date: 'created_at', pin: '📍' },
 		{ slug: 'beacon_globe', kind: 'globe', name: 'Globe', lat: 'latitude', lon: 'longitude', label: 'venue_name', sublabel: 'venue_category', date: 'created_at', pin: '📍' }
 	],
-	// The table already exists, so it is adopted (src/lib/adopted-passports.ts, decided by the host, not here):
+	// The table already exists, so it is a reserved passport with its own table (src/lib/reserved-passports.ts, decided by the host, not here):
 	// no migration is generated, and it has its own columns and key.
 	// The card (cards/beacon_card.svelte) is wider than a stamp, and beacons carry no visibility controls of their own
 	// for now, while we decide whether passports.social manages Beacon Bits data or only mirrors it.
@@ -68,7 +68,7 @@ export default {
 		place: { column: 'venue_place_id', from: 'venue_name', category: 'venue' }
 	},
 	// The device copy for offline use is described by the host with the rest of what it knows about this existing table
-	// (src/lib/adopted-passports.ts), so this stays plain data.
+	// (src/lib/reserved-passports.ts), so this stays plain data.
 	// The manifest: who made it and under what terms (credited wherever the passport is shown).
 	authors: [{ name: 'Teon L. Brooks', url: 'https://teonbrooks.com', did: 'did:plc:yl7wcldipsfnjdww2jg5mnrv' }],
 	license: 'MIT'
