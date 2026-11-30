@@ -13,7 +13,8 @@ const ALLOWED_CHILD_TAGS = new Set([
 	'rect',
 	'polygon',
 	'polyline',
-	'line'
+	'line',
+	'mask'
 ]);
 
 const FORBIDDEN_TAGS = new Set([
@@ -30,7 +31,6 @@ const FORBIDDEN_TAGS = new Set([
 	'set',
 	'a',
 	'filter',
-	'mask',
 	'pattern',
 	'lineargradient',
 	'radialgradient',
@@ -66,7 +66,10 @@ const ALLOWED_ATTRS = new Set([
 	'stroke-dasharray',
 	'fill-rule',
 	'clip-rule',
-	'opacity'
+	'opacity',
+	'id',
+	'mask',
+	'maskUnits'
 ]);
 
 const TRANSFORM_ARITY = {
@@ -77,6 +80,11 @@ const TRANSFORM_ARITY = {
 	skewY: [1],
 	matrix: [6]
 };
+
+// Masks are the one reference a glyph may make: at most this many, each a flat list of geometry, named and used only inside the file.
+const MAX_MASKS = 4;
+const MASK_ID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+const MASK_REF_RE = /^url\(#([A-Za-z][A-Za-z0-9_-]{0,31})\)$/;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const NUM_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
@@ -121,8 +129,10 @@ function checkTransform(value) {
 	return null;
 }
 
-function normalizePaint(value) {
+function normalizePaint(value, inMask = false) {
 	const t = value.trim();
+	if (t === 'paper') return 'paper';
+	if (inMask && ['#fff', '#ffffff', 'white', '#000', '#000000', 'black'].includes(t.toLowerCase())) return 'mask-paint';
 	if (t === 'currentColor' || t === 'currentcolor') return 'currentColor';
 	if (t === 'none') return 'none';
 	return null;
@@ -154,16 +164,34 @@ export function checkGlyphSvg(raw) {
 	let sawRoot = false;
 	let rootClosed = false;
 	let viewBox = null;
+	const maskIds = new Set();
+	const maskRefs = [];
 	let pos = 0;
 
 	const pushProblem = (msg) => {
 		if (!problems.includes(msg)) problems.push(msg);
 	};
 
-	const validateAttr = (tagName, isRoot, attrName, attrValue) => {
+	const validateAttr = (tagName, isRoot, attrName, attrValue, inMask) => {
 		const lowerName = attrName.toLowerCase();
 		if (/^on[a-z]/i.test(attrName)) {
 			pushProblem(`event handler attribute "${attrName}" is not allowed`);
+			return;
+		}
+		if (attrName === 'id' && tagName === 'mask') {
+			if (!MASK_ID_RE.test(attrValue)) pushProblem(`mask id "${attrValue}" must be a short plain name (letters, digits, - and _)`);
+			else if (maskIds.has(attrValue)) pushProblem(`duplicate mask id "${attrValue}"`);
+			else maskIds.add(attrValue);
+			return;
+		}
+		if (attrName === 'mask') {
+			const ref = MASK_REF_RE.exec(attrValue.trim());
+			if (!ref || inMask || tagName === 'mask') pushProblem(inMask || tagName === 'mask' ? 'a mask cannot use a mask' : `mask must be "url(#name)" for a mask in this file, got "${attrValue}"`);
+			else maskRefs.push(ref[1]);
+			return;
+		}
+		if (attrName === 'maskUnits') {
+			if (tagName !== 'mask' || attrValue !== 'userSpaceOnUse') pushProblem('maskUnits is only allowed on <mask>, as "userSpaceOnUse"');
 			return;
 		}
 		if (lowerName === 'style' || lowerName === 'href' || lowerName === 'xlink:href' || lowerName === 'id' || lowerName === 'class') {
@@ -209,8 +237,8 @@ export function checkGlyphSvg(raw) {
 			return;
 		}
 		if (attrName === 'fill' || attrName === 'stroke') {
-			if (!normalizePaint(attrValue)) {
-				pushProblem(`${attrName} on <${tagName}> must be "currentColor" or "none", got "${attrValue}"`);
+			if (!normalizePaint(attrValue, inMask)) {
+				pushProblem(`${attrName} on <${tagName}> must be "currentColor", "paper" or "none"${inMask ? ' (or white or black, inside a mask)' : ''}, got "${attrValue}"`);
 			}
 			return;
 		}
@@ -288,6 +316,8 @@ export function checkGlyphSvg(raw) {
 				break;
 			} else if (tagName.toLowerCase() === 'svg') {
 				pushProblem('nested <svg> elements are not allowed');
+			} else if (tagName === 'mask' && stack.includes('mask')) {
+				pushProblem('masks cannot be nested');
 			} else if (!ALLOWED_CHILD_TAGS.has(tagName)) {
 				if (isForbiddenTagName(tagName)) {
 					pushProblem(`forbidden element <${tagName}>`);
@@ -355,7 +385,12 @@ export function checkGlyphSvg(raw) {
 				}
 				seenAttrs.add(attrName);
 
-				validateAttr(tagName, isRoot, attrName, rawVal);
+				validateAttr(tagName, isRoot, attrName, rawVal, stack.includes('mask'));
+			}
+
+			if (tagName === 'mask') {
+				if (!seenAttrs.has('id') || !seenAttrs.has('maskUnits')) pushProblem('<mask> needs an id and maskUnits="userSpaceOnUse"');
+				if (maskIds.size > MAX_MASKS) pushProblem(`at most ${MAX_MASKS} masks are allowed`);
 			}
 
 			if (!tagClosed) {
@@ -393,6 +428,8 @@ export function checkGlyphSvg(raw) {
 			pushProblem('missing viewBox attribute on <svg>');
 		}
 	}
+
+	for (const ref of maskRefs) if (!maskIds.has(ref)) pushProblem(`mask "${ref}" is not defined in this file`);
 
 	return problems;
 }

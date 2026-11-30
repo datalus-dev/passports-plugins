@@ -256,13 +256,29 @@ describe('glyph.svg', () => {
 		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script></svg>'), '<script>');
 		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image width="10" height="10"/></svg>'), '<image>');
 	});
+	it('accepts the paper paint, and a mask used only inside the file', () => {
+		expect(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120"><rect x="-20" y="-20" width="40" height="40" fill="currentColor"/><circle cx="0" cy="0" r="6" fill="paper"/></svg>')).toEqual([]);
+		expect(
+			withGlyph(
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120"><mask id="cut" maskUnits="userSpaceOnUse" x="-60" y="-60" width="120" height="120"><rect x="-60" y="-60" width="120" height="120" fill="#fff"/><path d="M0 0L10 10" stroke="#000" stroke-width="3"/></mask><g mask="url(#cut)"><circle cx="0" cy="0" r="30" fill="currentColor"/></g></svg>'
+			)
+		).toEqual([]);
+	});
+	it('rejects masks that reach outside the file, and other colors', () => {
+		const mask = '<mask id="m" maskUnits="userSpaceOnUse"><rect x="0" y="0" width="5" height="5" fill="#fff"/></mask>';
+		hasError(withGlyph(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${mask}<path d="M0 0" mask="url(https://evil.example/x.svg#m)"/></svg>`), 'mask must be "url(#name)"');
+		hasError(withGlyph(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">${mask}<path d="M0 0" mask="url(#missing)"/></svg>`), 'is not defined in this file');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0" id="m"/></svg>'), 'attribute "id" is not allowed');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0" fill="#fff"/></svg>'), 'must be "currentColor", "paper" or "none"');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><mask id="a" maskUnits="userSpaceOnUse"><mask id="b" maskUnits="userSpaceOnUse"/></mask></svg>'), 'masks cannot be nested');
+	});
 	it('rejects event handlers and href attributes', () => {
 		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><circle cx="5" cy="5" r="4" fill="currentColor"/></svg>'), 'event handler attribute "onload"');
 		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0" href="#x" fill="currentColor"/></svg>'), 'attribute "href" is not allowed');
 	});
 	it('rejects non-currentColor fill and stroke', () => {
-		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="0" y="0" width="5" height="5" fill="#123456"/></svg>'), 'must be "currentColor" or "none"');
-		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="0" y="0" width="5" height="5" stroke="red"/></svg>'), 'must be "currentColor" or "none"');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="0" y="0" width="5" height="5" fill="#123456"/></svg>'), 'must be "currentColor", "paper" or "none"');
+		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect x="0" y="0" width="5" height="5" stroke="red"/></svg>'), 'must be "currentColor", "paper" or "none"');
 	});
 	it('rejects invalid transforms', () => {
 		hasError(withGlyph('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0" transform="dropShadow(1 2)"/></svg>'), 'is not allowed');
