@@ -5,7 +5,7 @@ import { reservedTablesFrom, loadReserved, reservedMap } from '../scripts/valida
 
 // reserved.json says which slugs a contributor can't take (the core passports and a few route names) and which core
 // passports read a table that already exists. Anyone who can change it can let a folder here claim a core passport's
-// name, or point a reserved passport at another table, so it is a maintainer decision (CODEOWNERS).
+// name, or point a core passport at another table, so it is a maintainer decision (CODEOWNERS).
 //
 // CI can't stop a pull request that edits this file and this test together. What it does is make a change to the list
 // loud: removing a slug or changing a reserved entry's table fails here, so the pull request has to edit this list too, in the
@@ -19,7 +19,7 @@ const reserved = loadReserved(ROOT);
 const CORE = ['travel', 'tickets', 'raver', 'camino', 'beacon_bits', 'united_states', 'fifty_states', 'amtrak', 'atmosphere', 'foursquare', 'partiful'];
 const ROUTES = ['template', 'explore', 'settings', 'profile', 'new', 'login', 'api'];
 
-// The reserved passports that read an existing table, and the exact table (and feeds) each is allowed. Changing an entry needs a change here.
+// The core passports that read an existing table, and the exact table (and feeds) each is allowed. Changing an entry needs a change here.
 const WITH_TABLE = {
 	beacon_bits: { table: 'beacon_bits' },
 	partiful: { table: 'partiful_events', feeds: true }

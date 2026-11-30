@@ -19,7 +19,7 @@ export default {
 		{ slug: 'beacon_map', kind: 'map', name: 'Map', title: 'Check-in Map', lat: 'latitude', lon: 'longitude', label: 'venue_name', sublabel: 'venue_category', date: 'created_at', pin: '📍' },
 		{ slug: 'beacon_globe', kind: 'globe', name: 'Globe', lat: 'latitude', lon: 'longitude', label: 'venue_name', sublabel: 'venue_category', date: 'created_at', pin: '📍' }
 	],
-	// The table already exists, so it is a reserved passport with its own table (src/lib/reserved-passports.ts, decided by the host, not here):
+	// The table already exists, so it is a core passport with its own table (src/lib/reserved-passports.ts, decided by the host, not here):
 	// no migration is generated, and it has its own columns and key.
 	// The card (cards/beacon_card.svelte) is wider than a stamp, and beacons carry no visibility controls of their own
 	// for now, while we decide whether passports.social manages Beacon Bits data or only mirrors it.

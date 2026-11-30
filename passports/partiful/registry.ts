@@ -10,7 +10,7 @@ export default {
 	entryTable: 'partiful_events',
 	hasVisibility: true,
 	dateFields: ['starts_at', 'ends_at'],
-	// Events come from the iCal calendars the owner adds (the feeds are the reserved passport's `partiful_sources` table, see
+	// Events come from the iCal calendars the owner adds (the feeds are the core passport's `partiful_sources` table, see
 	// src/lib/reserved-passports.ts). A re-sync updates an event by its calendar UID and never touches its visibility.
 	source: {
 		kind: 'feed',

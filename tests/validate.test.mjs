@@ -153,7 +153,7 @@ describe('source', () => {
 describe('tables', () => {
 	// A passport always gets a table generated from its fields. Reading a table that already exists is decided by the
 	// app, which keeps that list itself (src/lib/reserved-passports.ts), so nothing here can claim it.
-	it('cannot be made a reserved passport by a registry', () =>
+	it('cannot be made a core passport by a registry', () =>
 		hasError(withRegistry((s) => s.replace('hasVisibility: true,', "hasVisibility: true,\n\treserved: { conflictKey: 'user_id,id' },")), 'unknown key "reserved"'));
 	it('must be named after the passport', () => hasError(withRegistry((s) => s.replace('sample_club_visits', 'existing_table')), '"entryTable" must start with "sample_club_"'));
 	it('may not declare a standard column as a field', () =>
@@ -326,7 +326,7 @@ describe('reserved.json', () => {
 	});
 });
 
-describe('a reserved passport that reads an existing table', () => {
+describe('a core passport that reads an existing table', () => {
 	const asReserved = (edit, entry = { table: 'legacy_visits' }) =>
 		check(
 			({ read, write, ...rest }) => {
@@ -365,8 +365,8 @@ describe('a reserved passport that reads an existing table', () => {
 		hasError(asReserved(add('dateView: true')), '"dateView" can only be false');
 	});
 	it('is the only kind of passport that may', () => {
-		hasError(withRegistry((t) => t.replace('license:', 'dateView: false,\n\tlicense:')), '"dateView" is only for a reserved passport');
-		hasError(withRegistry((t) => t.replace('license:', "enrich: ['some_job'],\n\tlicense:")), '"enrich" is only for a reserved passport');
+		hasError(withRegistry((t) => t.replace('license:', 'dateView: false,\n\tlicense:')), '"dateView" is only for a core passport');
+		hasError(withRegistry((t) => t.replace('license:', "enrich: ['some_job'],\n\tlicense:")), '"enrich" is only for a core passport');
 	});
 	it('can have its enrichers named only as plain, distinct names', () => {
 		const add = (extra) => ({ read, write }) => write('registry.ts', read('registry.ts').replace('license:', `${extra},\n\tlicense:`));

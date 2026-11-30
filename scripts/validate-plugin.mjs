@@ -88,7 +88,7 @@ export function reservedMap(reserved) {
 	return Array.isArray(reserved) ? Object.fromEntries(reserved.map((slug) => [slug, {}])) : (reserved ?? {});
 }
 
-/** The reserved passports that read an existing table: slug → { table, feeds? }. */
+/** The core passports that read an existing table: slug → { table, feeds? }. */
 export function reservedTablesFrom(reserved) {
 	return Object.fromEntries(Object.entries(reservedMap(reserved)).filter(([, entry]) => entry && typeof entry === 'object' && 'table' in entry));
 }
@@ -265,15 +265,15 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 	for (const k of REQUIRED_REGISTRY_KEYS) if (!(k in reg)) r(`missing "${k}"`);
 
 	const slug = typeof reg.slug === 'string' ? reg.slug : folder;
-	// A reserved passport reads a table that already exists. reserved.json (maintainer-owned) says so, never the registry.
+	// A core passport reads a table that already exists. reserved.json (maintainer-owned) says so, never the registry.
 	const reservedTable = Object.hasOwn(reservedTables, slug) ? reservedTables[slug] : undefined;
 	if (typeof reg.slug !== 'string' || !SLUG_RE.test(reg.slug)) r('"slug" must be lowercase letters, digits and underscores, starting with a letter (2 to 32 characters)');
 	else {
 		if (reg.slug !== folder) r(`"slug" is "${reg.slug}" but the folder is "${folder}"; they must match`);
 		if (reserved.includes(reg.slug) && !reservedTable) r(`"${reg.slug}" is the slug of a core passport or a reserved name`);
 	}
-	// Only a reserved passport may use what belongs to an existing table or to the app's own jobs.
-	for (const k of ['dateView', 'enrich']) if (k in reg && !reservedTable) r(`"${k}" is only for a reserved passport with its own table (reserved.json); open an issue if yours needs it`);
+	// Only a core passport may use what belongs to an existing table or to the app's own jobs.
+	for (const k of ['dateView', 'enrich']) if (k in reg && !reservedTable) r(`"${k}" is only for a core passport with its own table (reserved.json); open an issue if yours needs it`);
 	if ('dateView' in reg && reg.dateView !== false) r('"dateView" can only be false (an existing table with no masked date view)');
 	for (const k of ['emoji', 'name', 'description', 'entryName', 'entriesTitle']) {
 		if (k in reg && (typeof reg[k] !== 'string' || !reg[k].trim() || reg[k].length > 120)) r(`"${k}" must be a short non-empty string`);

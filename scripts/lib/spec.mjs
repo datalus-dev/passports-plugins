@@ -72,7 +72,7 @@ export const PLOT_KEYS = ['slug', 'kind', 'name', 'title', 'lat', 'lon', 'label'
 export const NOUN_RE = /^[a-z][a-z -]{0,19}$/;
 // A source says where entries come from when the owner doesn't type them in; the app does the fetching, mapping and
 // mirroring into the passport's table, so no passport code runs. Keep in step with src/lib/passport-source.ts in the app.
-// `feed` (calendar URLs) is for reserved passports with their own table only: it fetches addresses through the app's proxy, so a maintainer
+// `feed` (calendar URLs) is for core passports with their own table only: it fetches addresses through the app's proxy, so a maintainer
 // decides which passports may have it (reserved.json says `feeds: true`) and which hosts they may use (kept in the app).
 export const SOURCE_KINDS = ['pds', 'feed'];
 export const SOURCE_KEYS = ['kind', 'collection', 'map', 'derive', 'place', 'format', 'key'];
@@ -88,7 +88,7 @@ export const SPLIT_KEYS = ['column', 'upcoming', 'past'];
 export const CARD_WIDTH_RE = /^\d{1,2}(\.\d{1,2})?rem$/;
 
 // `enrich` names jobs the app runs for an entry as it comes into view (a flyer to find, who else went). They are the
-// app's own, listed there; here only the names are checked, and only a reserved passport may use them.
+// app's own, listed there; here only the names are checked, and only a core passport may use them.
 export const ENRICHER_RE = /^[a-z][a-z0-9_]{1,40}$/;
 export const MAX_ENRICHERS = 8;
 
