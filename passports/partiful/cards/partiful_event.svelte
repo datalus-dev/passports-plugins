@@ -116,8 +116,8 @@
 		position: relative;
 		width: 9rem;
 		border-radius: 0.75rem;
-		background: var(--color-base-100);
-		border: 1px solid color-mix(in oklch, var(--color-base-content) 10%, transparent);
+		background: var(--color-base-100, #ffffff);
+		border: 1px solid color-mix(in oklch, var(--color-base-content, #2f3948) 10%, transparent);
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
@@ -215,7 +215,7 @@
 
 	.pf-link {
 		font-size: 0.65rem;
-		color: var(--color-primary);
+		color: var(--color-primary, oklch(45% 0.15 275));
 		text-decoration: none;
 	}
 
@@ -248,8 +248,8 @@
 		padding: 0.75rem;
 		border: none;
 		border-radius: 0.75rem;
-		background: var(--color-base-100);
-		color: var(--color-base-content);
+		background: var(--color-base-100, #ffffff);
+		color: var(--color-base-content, #2f3948);
 		max-width: min(92vw, 36rem);
 	}
 

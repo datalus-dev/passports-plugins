@@ -202,6 +202,7 @@ A card draws one entry from plain props and does nothing else.
 - Read props with `$props()`: the ones you named in `card`, plus `color` (the owner's entry color, only when the registry sets `entryColor: true`), `variant` (`'full'` or `'simplified'`), `font` (`'mono'` or `'inherit'`), and the optional snippets `controls` and `strip` (the app draws its select and delete controls and the visibility row there; draw them inside your card's own box, and not at all when `variant` is `'simplified'`).
 - Import only from `svelte`. No `fetch`, storage, `document` or `window`, no dynamic `import()`, no `{@html}`, no `<iframe>`, no `<svelte:window>` or `<svelte:head>`.
 - Scoped styles only: no `:global` and no `@import`. Prefix your class names (`np-card`, not `card`): DaisyUI styles bare names such as `card`, `badge`, `toggle` and `label` everywhere.
+- Give every theme variable a fallback: `var(--color-base-100, #ffffff)`, not `var(--color-base-100)`. The app sets the DaisyUI variables, but the same card is shown on other sites (through the `passports-cards` package) that don't, and a bare variable draws nothing there. If the card needs an icon font, say which one in a comment at the top: the host loads it.
 - The card's outer box should be `position: relative`, so the app's controls land on it.
 - Props arrive as text ready to show: a `date` field reaches your card as "Sep 14, 2024", not "2024-09-14". A `number` field arrives as a number.
 - See your card with your sample data: `npm run preview` (http://localhost:5195), full and simplified.

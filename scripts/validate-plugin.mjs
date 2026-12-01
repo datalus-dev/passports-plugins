@@ -207,6 +207,11 @@ function checkCard(file, source, errors) {
 			case 'Atrule':
 				if (n.name === 'import') note('@import is not allowed');
 				break;
+			case 'Declaration': {
+				const bare = /var\(\s*(--color-[\w-]+)\s*\)/.exec(String(n.value ?? ''));
+				if (bare) note(`uses var(${bare[1]}) with no fallback; give it one, such as var(${bare[1]}, #ffffff), so the card draws outside the app`);
+				break;
+			}
 			default:
 				if (FORBIDDEN_SVELTE_NODES.includes(n.type)) note(`<${n.name ?? n.type}> is not allowed`);
 		}

@@ -45,6 +45,8 @@ describe('cards', () => {
 	it('may not use dynamic import', () => hasError(withCard((s) => s.replace('</script>', 'import("x");\n</script>')), 'dynamic import()'));
 	it('may not use {@html}', () => hasError(withCard((s) => s.replace('<p class="sc-name">{title}</p>', '{@html title}')), '{@html}'));
 	it('may not use :global styles', () => hasError(withCard((s) => s.replace('</style>', ':global(body) { color: red; }\n</style>')), ':global'));
+	it('needs a fallback on a theme color variable', () => hasError(withCard((s) => s.replace('</style>', '.x { color: var(--color-primary); }\n</style>')), 'no fallback'));
+	it('may use a theme color variable that has a fallback', () => expect(withCard((s) => s.replace('</style>', '.x { color: var(--color-primary, #336699); }\n</style>'))).toEqual([]));
 	it('may not @import', () => hasError(withCard((s) => s.replace('<style>', '<style>\n\t@import url("https://x.test/a.css");')), '@import'));
 	it('may not use a DaisyUI class name', () => hasError(withCard((s) => s.replace('class="sc-card"', 'class="sc-card card"')), 'DaisyUI'));
 	it('may not use a DaisyUI class name in a selector', () => hasError(withCard((s) => s.replace('</style>', '.badge { color: red; }\n</style>')), 'DaisyUI'));
