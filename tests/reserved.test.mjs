@@ -21,6 +21,7 @@ const ROUTES = ['template', 'explore', 'settings', 'profile', 'new', 'login', 'a
 
 // The core passports that read an existing table, and the exact table (and feeds) each is allowed. Changing an entry needs a change here.
 const WITH_TABLE = {
+	atmosphere: { table: 'atmosphere_apps' },
 	beacon_bits: { table: 'beacon_bits' },
 	partiful: { table: 'partiful_events', feeds: true }
 };

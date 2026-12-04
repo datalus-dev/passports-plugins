@@ -7,7 +7,7 @@
 	"united_states": {},
 	"fifty_states": {},
 	"amtrak": {},
-	"atmosphere": {},
+	"atmosphere": { "table": "atmosphere_apps" },
 	"foursquare": {},
 	"partiful": { "table": "partiful_events", "feeds": true },
 	"template": {},

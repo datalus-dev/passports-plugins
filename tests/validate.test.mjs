@@ -297,6 +297,7 @@ describe('reserved.json', () => {
 	it('lists the core passports, and says which of them read an existing table', () => {
 		expect(Object.keys(reserved)).toContain('travel');
 		expect(reservedTablesFrom(reserved)).toEqual({
+			atmosphere: { table: 'atmosphere_apps' },
 			beacon_bits: { table: 'beacon_bits' },
 			partiful: { table: 'partiful_events', feeds: true }
 		});
@@ -520,5 +521,8 @@ describe('a feed source', () => {
 	});
 	it('lets a PDS source use a lookup and a suffix too', () => {
 		expect(withRegistry((t) => t.replace('license:', "source: { kind: 'pds', collection: 'app.example.thing', map: { item_name: { path: 'name', lookup: { a: 'b' }, trimSuffix: '!' } } },\n\tlicense:"))).toEqual([]);
+	});
+	it('refuses a derived source for contributed passports', () => {
+		hasError(withRegistry((t) => t.replace('license:', "source: { kind: 'derived', from: 'atproto_apps' },\n\tlicense:")), '"kind" must be one of pds, feed');
 	});
 });
