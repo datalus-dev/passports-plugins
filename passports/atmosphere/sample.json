@@ -1,0 +1,20 @@
+[
+	{
+		"name": "BookHive",
+		"authority": "buzz.bookhive",
+		"url": "https://bookhive.buzz",
+		"collections": ["buzz.bookhive.book", "buzz.bookhive.review"]
+	},
+	{
+		"name": "Beacon Bits",
+		"authority": "app.beaconbits",
+		"url": "https://beaconbits.app",
+		"collections": ["app.beaconbits.beacon"]
+	},
+	{
+		"name": "Bluesky",
+		"authority": "app.bsky",
+		"url": "https://bsky.app",
+		"collections": ["app.bsky.feed.post", "app.bsky.feed.like", "app.bsky.graph.follow"]
+	}
+]

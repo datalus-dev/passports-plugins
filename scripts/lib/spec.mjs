@@ -56,6 +56,8 @@ export const REGISTRY_KEYS = [
 	'entryColor',
 	'split',
 	'cardWidth',
+	'cardGrid',
+	'cardOptions',
 	'visibilityControls',
 	'authors',
 	'license',
@@ -74,8 +76,9 @@ export const NOUN_RE = /^[a-z][a-z -]{0,19}$/;
 // mirroring into the passport's table, so no passport code runs. Keep in step with src/lib/passport-source.ts in the app.
 // `feed` (calendar URLs) is for core passports with their own table only: it fetches addresses through the app's proxy, so a maintainer
 // decides which passports may have it (reserved.json says `feeds: true`) and which hosts they may use (kept in the app).
-export const SOURCE_KINDS = ['pds', 'feed'];
-export const SOURCE_KEYS = ['kind', 'collection', 'map', 'derive', 'place', 'format', 'key'];
+export const SOURCE_KINDS = ['pds', 'feed', 'derived'];
+export const SOURCE_KEYS = ['kind', 'collection', 'map', 'derive', 'place', 'format', 'key', 'from'];
+export const DERIVER_RE = /^[a-z][a-z0-9_]{1,40}$/;
 export const SOURCE_VALUE_KEYS = ['path', 'default', 'type', 'of', 'lookup', 'trimSuffix'];
 export const SOURCE_TYPES = ['text', 'number', 'integer', 'blob', 'blobs'];
 export const FEED_FORMATS = ['ical'];
@@ -86,6 +89,9 @@ export const ICAL_PROP_RE = /^[A-Z][A-Z0-9-]{0,40}$/;
 // lets the owner pick a color the cards and a calendar chart use, and `cardWidth` widens the grid's columns.
 export const SPLIT_KEYS = ['column', 'upcoming', 'past'];
 export const CARD_WIDTH_RE = /^\d{1,2}(\.\d{1,2})?rem$/;
+export const CARD_GRIDS = ['fixed', 'fluid'];
+export const CARD_OPTION_KEYS = ['prop', 'label', 'default'];
+export const CARD_OPTION_PROP_RE = /^[a-z][a-zA-Z0-9_]{0,40}$/;
 
 // `enrich` names jobs the app runs for an entry as it comes into view (a flyer to find, who else went). They are the
 // app's own, listed there; here only the names are checked, and only a core passport may use them.
@@ -124,7 +130,7 @@ export const REQUIRED_REGISTRY_KEYS = [
 	'license'
 ];
 
-export const LIMITS = { fields: 20, plots: 6, sourceColumns: 20, authors: 10, selectOptions: 30, colorOptions: 12, sample: 12, registryBytes: 20_000, cardBytes: 30_000, sampleBytes: 20_000, glyphBytes: 8192, datasets: 3, datasetColumns: 6, datasetRows: 1000, datasetBytes: 100_000, datasetCell: 200 };
+export const LIMITS = { fields: 20, plots: 6, sourceColumns: 20, authors: 10, selectOptions: 30, colorOptions: 12, cardOptions: 6, sample: 12, registryBytes: 20_000, cardBytes: 30_000, sampleBytes: 20_000, glyphBytes: 8192, datasets: 3, datasetColumns: 6, datasetRows: 1000, datasetBytes: 100_000, datasetCell: 200 };
 
 // The manifest: who made the passport and under what terms. Shown wherever the passport is credited.
 // A passport is copied into the app and published, so its license has to allow that; these are the permissive ones.

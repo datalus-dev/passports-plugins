@@ -33,6 +33,8 @@ One `export default { … }` made only of plain values (strings, numbers, true, 
 | `plots` | Optional; charts the app draws from your entries, below. |
 | `filters` | Optional; columns the entries can be narrowed by, below. |
 | `source` | Optional; where the entries come from when the owner doesn't type them in, below. |
+| `cardWidth`, `cardGrid` | Optional; card column width in rem (`'11rem'`) or a map of entry slug to width, and `'fixed'` or `'fluid'` grid sizing. |
+| `cardOptions` | Optional; boolean display toggles shown in Edit mode (saved per device) and passed to cards as props. |
 | `entryColor` | Optional; `true` lets the owner pick one color for all of their entries in this passport. Each card receives it as a `color` prop, and keeps its own default when there is none. |
 
 Each entry has a note and a visibility already; do not declare them. The app always generates your passport's table from `fields`; a passport can't point at a table that already exists (that is only for the app's own passports).
@@ -152,13 +154,17 @@ filters: [{ column: 'kind', label: 'Kind', options: { park: 'National Park', mon
 How the page lists the entries. All optional.
 
 ```ts
-cardWidth: '9rem',
+cardWidth: '9rem', // or { card_slug: '16rem', stamp_slug: '8rem' }
+cardGrid: 'fluid',
+cardOptions: [{ prop: 'showCollections', label: 'Collections', default: true }],
 visibilityControls: false,
 entryColor: true,
 split: { column: 'starts_at', upcoming: 'Upcoming', past: 'Past' }
 ```
 
-- `cardWidth`: how wide each card's column is, in rem (`11rem`), when your cards are wider than the default.
+- `cardWidth`: how wide each card's column is, in rem (`11rem`), or a map from each entry slug in `entrySlugs` to its rem width.
+- `cardGrid`: `'fixed'` (default, centered tracks of `cardWidth`) or `'fluid'` (`minmax(cardWidth, 1fr)` filling the row).
+- `cardOptions`: 1 to 6 `{ prop, label, default }` toggles shown to the owner in Edit mode (saved per device) and passed to each card as boolean props. `prop` cannot collide with any `field.card`, `color`, `variant`, `controls`, `strip`, or `font`.
 - `visibilityControls`: `false` when entries carry no visibility controls of their own (no strip on each card, no bulk "Display visibility" menu).
 - `entryColor`: `true` lets the owner pick a color in Edit mode. Each card gets it as the prop `color`, and a `calendar` chart shades its days with it.
 - `split`: lists a `date` field's entries as two labeled sections, nearest first for what is coming up.
@@ -170,8 +176,9 @@ Most passports get a table the app generates from their fields. A few core passp
 For a core passport with its own table the checks work differently:
 
 - Its slug is allowed even though it is reserved, and `entryTable` must be exactly the table `reserved.json` names (it need not start with the slug).
-- Its fields may use a standard column's name, and its source may fill `visibility`.
+- Its fields may use a standard column's name, and its source may fill `visibility`. If the existing table is public-read with no visibility column, it may set `hasVisibility: false`, and `sample.json` may pass string arrays for Postgres `text[]` columns.
 - It may use `dateView: false` (no masked date view) and `enrich`, a list of names of jobs the app runs for an entry as it comes into view (a flyer to find, who else went). The names are checked by the app; the code is the app's.
+- It may use `source: { kind: 'derived', from: '<deriver>' }` to run a host-owned deriver into its reserved table.
 - With `feeds: true` it may have a `feed` source (below).
 
 Nobody else can use `dateView`, `enrich` or a `feed` source. The device copy of a core passport's table and its feeds table are described by the app, not by the registry, so a registry stays plain data.

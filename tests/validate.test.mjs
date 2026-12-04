@@ -127,7 +127,7 @@ describe('source', () => {
 		expect(withSource(src(", derive: { item_code: { when: 'a.b', equals: 'x', then: 'y', else: 'z' } }"))).toEqual([]));
 	it('may give entries a place', () =>
 		expect(withSource(src(", place: { column: 'item_code', from: 'item_name', category: 'venue' }"))).toEqual([]));
-	it('rejects a kind the app does not read', () => hasError(withSource(src().replace("'pds'", "'ftp'")), '"kind" must be one of pds, feed'));
+	it('rejects a kind the app does not read', () => hasError(withSource(src().replace("'pds'", "'ftp'")), '"kind" must be one of pds, feed, derived'));
 	it('says why a feed source is not open to contributors', () =>
 		hasError(withSource(src().replace("'pds'", "'feed'")), '"feed" sources are not open to contributors yet'));
 	it('rejects a collection that is not an NSID', () => hasError(withSource(src().replace('app.example.item', 'items')), 'must be an NSID'));
@@ -523,6 +523,93 @@ describe('a feed source', () => {
 		expect(withRegistry((t) => t.replace('license:', "source: { kind: 'pds', collection: 'app.example.thing', map: { item_name: { path: 'name', lookup: { a: 'b' }, trimSuffix: '!' } } },\n\tlicense:"))).toEqual([]);
 	});
 	it('refuses a derived source for contributed passports', () => {
-		hasError(withRegistry((t) => t.replace('license:', "source: { kind: 'derived', from: 'atproto_apps' },\n\tlicense:")), '"kind" must be one of pds, feed');
+		hasError(withRegistry((t) => t.replace('license:', "source: { kind: 'derived', from: 'atproto_apps' },\n\tlicense:")), '"derived" sources are only for a core passport');
+	});
+});
+
+describe('derived source, hasVisibility: false, and layout extensions', () => {
+	const CORE_DERIVED_REGISTRY = (extra = '', source = "{ kind: 'derived', from: 'atproto_apps' }") => `export default {
+	slug: 'atmo_test',
+	emoji: '☁️',
+	name: 'Atmosphere',
+	description: 'Test derived passport.',
+	entryName: 'app',
+	entriesTitle: 'Apps',
+	entrySlugs: ['sample_stamp'],
+	folioName: null,
+	entryTable: 'atmo_test_apps',
+	hasVisibility: false,
+	visibilityControls: false,
+	entryColor: true,
+	cardWidth: { sample_stamp: '8rem' },
+	cardGrid: 'fluid',
+	cardOptions: [{ prop: 'showCollections', label: 'Collections', default: true }],
+	fields: [
+		{ column: 'name', label: 'Name', type: 'text', card: 'name' },
+		{ column: 'collections', label: 'Collections', type: 'text', card: 'collections' }
+	],
+	source: ${source},
+	authors: [{ name: 'A' }],
+	license: 'MIT'${extra}
+} as const;
+`;
+	const SAMPLE = '[{ "name": "Bluesky", "collections": ["app.bsky.feed.post"] }]';
+	const runDerived = (extra = '', source, sample = SAMPLE, entry = { table: 'atmo_test_apps' }) =>
+		check(({ write }) => {
+			write('registry.ts', CORE_DERIVED_REGISTRY(extra, source));
+			write('sample.json', sample);
+		}, 'atmo_test', { reserved: entry ? { ...reserved, atmo_test: entry } : reserved });
+
+	it('accepts derived source, hasVisibility: false, cardWidth map, cardGrid, cardOptions, and text[] samples for a reserved core passport', () => {
+		expect(runDerived()).toEqual([]);
+	});
+
+	it('validates derived source fields and refuses it on non-reserved or mixed sources', () => {
+		hasError(runDerived('', "{ kind: 'derived', from: '' }"), '"from" must be a plain deriver name');
+		hasError(runDerived('', "{ kind: 'derived', from: 'atproto_apps', collection: 'app.bsky.feed.post' }"), 'a derived source takes no "collection"');
+		hasError(runDerived('', "{ kind: 'derived', from: 'atproto_apps', map: { name: 'name' } }"), 'a derived source takes no "map"');
+		hasError(runDerived('', "{ kind: 'derived', from: 'atproto_apps', format: 'ical', key: 'name' }"), 'a derived source takes no "format"');
+		hasError(withRegistry((t) => t.replace('license:', "source: { kind: 'pds', collection: 'app.example.item', from: 'x', map: { item_name: 'name' } },\n\tlicense:")), '"from" is only for a derived source');
+	});
+
+	it('refuses hasVisibility: false on a community passport or non-boolean values', () => {
+		hasError(withRegistry((t) => t.replace('hasVisibility: true,', 'hasVisibility: false,')), '"hasVisibility" must be true');
+		hasError(withRegistry((t) => t.replace('hasVisibility: true,', "hasVisibility: 'no',")), '"hasVisibility" must be true');
+	});
+
+	it('validates cardWidth maps against entrySlugs and rem values', () => {
+		const add = (prop) => withRegistry((t) => t.replace('license:', `${prop},\n\tlicense:`));
+		expect(add("cardWidth: { sample_stamp: '8rem' }")).toEqual([]);
+		hasError(add('cardWidth: {}'), '"cardWidth" map must not be empty');
+		hasError(add("cardWidth: { missing_card: '8rem' }"), 'cardWidth names "missing_card", which is not in "entrySlugs"');
+		hasError(add("cardWidth: { sample_stamp: '120px' }"), 'cardWidth.sample_stamp must be a size in rem');
+	});
+
+	it('validates cardGrid values', () => {
+		const add = (prop) => withRegistry((t) => t.replace('license:', `${prop},\n\tlicense:`));
+		expect(add("cardGrid: 'fixed'")).toEqual([]);
+		expect(add("cardGrid: 'fluid'")).toEqual([]);
+		hasError(add("cardGrid: 'masonry'"), '"cardGrid" must be "fixed" or "fluid"');
+	});
+
+	it('validates cardOptions items and prop collisions', () => {
+		const add = (prop) => withRegistry((t) => t.replace('license:', `${prop},\n\tlicense:`));
+		expect(add("cardOptions: [{ prop: 'showMeta', label: 'Metadata', default: false }]")).toEqual([]);
+		hasError(add('cardOptions: []'), '"cardOptions" must be a list of 1 to 6 options');
+		hasError(add("cardOptions: [{ prop: 'a', label: 'A', default: true, extra: 1 }]"), 'cardOptions[0]: unknown key "extra"');
+		hasError(add("cardOptions: [{ prop: '1bad', label: 'A', default: true }]"), 'cardOptions[0]: invalid prop');
+		hasError(add("cardOptions: [{ prop: 'a', label: 'A', default: true }, { prop: 'a', label: 'B', default: false }]"), 'cardOptions[1]: "a" is listed twice');
+		hasError(add("cardOptions: [{ prop: 'title', label: 'Title', default: true }]"), 'cardOptions[0]: "title" collides with a card prop');
+		hasError(add("cardOptions: [{ prop: 'color', label: 'Color', default: true }]"), 'cardOptions[0]: "color" collides with a card prop');
+		hasError(add("cardOptions: [{ prop: 'a', label: '', default: true }]"), 'cardOptions[0]: "label" must be a short non-empty string');
+		hasError(add("cardOptions: [{ prop: 'a', label: 'A', default: 'yes' }]"), 'cardOptions[0]: "default" must be true or false');
+	});
+
+	it('rejects string-array sample values on non-reserved passports or with non-string elements', () => {
+		hasError(runDerived('', undefined, '[{ "name": "Bluesky", "collections": [1, 2] }]'), 'row 0: "collections" must be text');
+		hasError(
+			check(({ write }) => write('sample.json', '[{ "item_name": ["a"], "item_code": "X", "visit_date": "2026-01-01" }]')),
+			'row 0: "item_name" must be text'
+		);
 	});
 });

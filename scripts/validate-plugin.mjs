@@ -37,8 +37,12 @@ import {
 	FORBIDDEN_IDENTIFIERS,
 	FORBIDDEN_SVELTE_NODES,
 	RESERVED_KEYS,
+	CARD_GRIDS,
+	CARD_OPTION_KEYS,
+	CARD_OPTION_PROP_RE,
 	CARD_WIDTH_RE,
 	DERIVE_KEYS,
+	DERIVER_RE,
 	ENRICHER_RE,
 	FEED_FORMATS,
 	FEED_TYPES,
@@ -283,7 +287,9 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 	for (const k of ['emoji', 'name', 'description', 'entryName', 'entriesTitle']) {
 		if (k in reg && (typeof reg[k] !== 'string' || !reg[k].trim() || reg[k].length > 120)) r(`"${k}" must be a short non-empty string`);
 	}
-	if ('hasVisibility' in reg && reg.hasVisibility !== true) r('"hasVisibility" must be true (every community passport entry has a visibility)');
+	if ('hasVisibility' in reg && (typeof reg.hasVisibility !== 'boolean' || (!reg.hasVisibility && !reservedTable))) {
+		r('"hasVisibility" must be true (every community passport entry has a visibility)');
+	}
 	if ('entryColor' in reg && typeof reg.entryColor !== 'boolean') r('"entryColor" must be true or false');
 	if ('folioName' in reg && reg.folioName !== null) r('"folioName" must be null (folios are not supported yet)');
 
@@ -555,86 +561,128 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 			for (const k of Object.keys(s)) if (!SOURCE_KEYS.includes(k)) r(`${w}: unknown key "${k}" (allowed: ${SOURCE_KEYS.join(', ')})`);
 			if (!SOURCE_KINDS.includes(s.kind)) r(`${w}: "kind" must be one of ${SOURCE_KINDS.join(', ')}`);
 			const feed = s.kind === 'feed';
+			const derivedSource = s.kind === 'derived';
 			// The app has a feed source (calendar URLs), but it fetches addresses through the app's own proxy, so which
 			// passports may have one is a maintainer decision (reserved.json), and which hosts they may use
 			// is kept in the app, never in a registry.
 			if (feed && !reservedTable?.feeds) r(`${w}: "feed" sources are not open to contributors yet: they fetch URLs through the app's proxy, so a maintainer sets up the hosts and the passport (open an issue)`);
-			if (feed) {
-				if (!FEED_FORMATS.includes(s.format)) r(`${w}: "format" must be one of ${FEED_FORMATS.join(', ')}`);
-				for (const k of ['collection', 'derive', 'place']) if (k in s) r(`${w}: a feed source takes no "${k}"`);
+			if (derivedSource && !reservedTable) r(`${w}: "derived" sources are only for a core passport with its own table (reserved.json); open an issue if yours needs it`);
+			if (derivedSource) {
+				if (typeof s.from !== 'string' || !DERIVER_RE.test(s.from)) r(`${w}: "from" must be a plain deriver name`);
+				for (const k of ['collection', 'map', 'derive', 'place', 'format', 'key']) if (k in s) r(`${w}: a derived source takes no "${k}"`);
 			} else {
-				if (typeof s.collection !== 'string' || !NSID_RE.test(s.collection)) r(`${w}: "collection" must be an NSID like app.example.thing`);
-				for (const k of ['format', 'key']) if (k in s) r(`${w}: "${k}" is only for a feed source`);
-			}
-			// A mapped column is one of the passport's own fields; the host sets id, user_id and the atproto columns.
-			const column = (where, c) => {
-				// An existing table has a visibility column every entry carries, which a source may fill; it isn't a field.
-				if (!columns.has(c) && !(reservedTable && c === 'visibility')) r(`${where}: "${c}" is not a field`);
-			};
-			const mapped = s.map && typeof s.map === 'object' && !Array.isArray(s.map) ? Object.entries(s.map) : null;
-			if (!mapped || mapped.length === 0 || mapped.length > LIMITS.sourceColumns) r(`${w}: "map" must list 1 to ${LIMITS.sourceColumns} columns`);
-			else {
-				for (const [c, v] of mapped) {
-					const where = `${w}.map.${c}`;
+				if ('from' in s) r(`${w}: "from" is only for a derived source`);
+				if (feed) {
+					if (!FEED_FORMATS.includes(s.format)) r(`${w}: "format" must be one of ${FEED_FORMATS.join(', ')}`);
+					for (const k of ['collection', 'derive', 'place']) if (k in s) r(`${w}: a feed source takes no "${k}"`);
+				} else {
+					if (typeof s.collection !== 'string' || !NSID_RE.test(s.collection)) r(`${w}: "collection" must be an NSID like app.example.thing`);
+					for (const k of ['format', 'key']) if (k in s) r(`${w}: "${k}" is only for a feed source`);
+				}
+				// A mapped column is one of the passport's own fields; the host sets id, user_id and the atproto columns.
+				const column = (where, c) => {
+					// An existing table has a visibility column every entry carries, which a source may fill; it isn't a field.
+					if (!columns.has(c) && !(reservedTable && c === 'visibility')) r(`${where}: "${c}" is not a field`);
+				};
+				const mapped = s.map && typeof s.map === 'object' && !Array.isArray(s.map) ? Object.entries(s.map) : null;
+				if (!mapped || mapped.length === 0 || mapped.length > LIMITS.sourceColumns) r(`${w}: "map" must list 1 to ${LIMITS.sourceColumns} columns`);
+				else {
+					for (const [c, v] of mapped) {
+						const where = `${w}.map.${c}`;
+						column(where, c);
+						const entry = typeof v === 'string' ? { path: v } : v;
+						if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+							r(`${where} must be ${feed ? 'an iCal property' : 'a record path'}, or { path, default, type }`);
+							continue;
+						}
+						for (const k of Object.keys(entry)) if (!SOURCE_VALUE_KEYS.includes(k)) r(`${where}: unknown key "${k}"`);
+						if (feed) {
+							if (typeof entry.path !== 'string' || !ICAL_PROP_RE.test(entry.path)) r(`${where}: "path" must be an iCal property name like SUMMARY`);
+							if ('type' in entry && !FEED_TYPES.includes(entry.type)) r(`${where}: "type" must be one of ${FEED_TYPES.join(', ')}`);
+							if ('of' in entry) r(`${where}: "of" is only for blobs`);
+						} else {
+							if (typeof entry.path !== 'string' || !RECORD_PATH_RE.test(entry.path)) r(`${where}: "path" must be a dotted record path like location.latitude`);
+							if ('type' in entry && !SOURCE_TYPES.includes(entry.type)) r(`${where}: "type" must be one of ${SOURCE_TYPES.join(', ')}`);
+							if ('of' in entry && (entry.type !== 'blobs' || typeof entry.of !== 'string' || !RECORD_PATH_RE.test(entry.of))) r(`${where}: "of" is a dotted path inside each item, and only for type blobs`);
+							// A blob column holds a link (or a JSON list of links) as text.
+							if ((entry.type === 'blob' || entry.type === 'blobs') && columns.has(c) && !['text', 'longtext'].includes(columns.get(c).type)) r(`${where}: a ${entry.type} column must be a text field, but "${c}" is ${columns.get(c).type}`);
+						}
+						if ('default' in entry && entry.default !== null && typeof entry.default !== 'string' && typeof entry.default !== 'number') r(`${where}: "default" must be text or a number`);
+						if ('lookup' in entry) {
+							const pairs = entry.lookup && typeof entry.lookup === 'object' && !Array.isArray(entry.lookup) ? Object.entries(entry.lookup) : null;
+							if (!pairs || pairs.length === 0 || pairs.length > 30 || !pairs.every(([from, to]) => from.length > 0 && from.length <= 60 && typeof to === 'string' && to.length <= 60)) r(`${where}: "lookup" must be 1 to 30 value: value pairs of short text`);
+						}
+						if ('trimSuffix' in entry && (typeof entry.trimSuffix !== 'string' || !entry.trimSuffix.trim() || entry.trimSuffix.length > 60)) r(`${where}: "trimSuffix" must be short non-empty text`);
+					}
+					if (feed && !(typeof s.key === 'string' && s.map && s.key in s.map)) r(`${w}: "key" must be a mapped column`);
+				}
+				const deriveIsObject = s.derive && typeof s.derive === 'object' && !Array.isArray(s.derive);
+				if ('derive' in s && !feed && !deriveIsObject) r(`${w}: "derive" must be an object`);
+				const derived = deriveIsObject && !feed ? Object.entries(s.derive) : [];
+				for (const [c, rule] of derived) {
+					const where = `${w}.derive.${c}`;
 					column(where, c);
-					const entry = typeof v === 'string' ? { path: v } : v;
-					if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-						r(`${where} must be ${feed ? 'an iCal property' : 'a record path'}, or { path, default, type }`);
+					if (s.map && c in s.map) r(`${where}: is also in "map"`);
+					if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
+						r(`${where} must be { when, equals, then, else }`);
 						continue;
 					}
-					for (const k of Object.keys(entry)) if (!SOURCE_VALUE_KEYS.includes(k)) r(`${where}: unknown key "${k}"`);
-					if (feed) {
-						if (typeof entry.path !== 'string' || !ICAL_PROP_RE.test(entry.path)) r(`${where}: "path" must be an iCal property name like SUMMARY`);
-						if ('type' in entry && !FEED_TYPES.includes(entry.type)) r(`${where}: "type" must be one of ${FEED_TYPES.join(', ')}`);
-						if ('of' in entry) r(`${where}: "of" is only for blobs`);
-					} else {
-						if (typeof entry.path !== 'string' || !RECORD_PATH_RE.test(entry.path)) r(`${where}: "path" must be a dotted record path like location.latitude`);
-						if ('type' in entry && !SOURCE_TYPES.includes(entry.type)) r(`${where}: "type" must be one of ${SOURCE_TYPES.join(', ')}`);
-						if ('of' in entry && (entry.type !== 'blobs' || typeof entry.of !== 'string' || !RECORD_PATH_RE.test(entry.of))) r(`${where}: "of" is a dotted path inside each item, and only for type blobs`);
-						// A blob column holds a link (or a JSON list of links) as text.
-						if ((entry.type === 'blob' || entry.type === 'blobs') && columns.has(c) && !['text', 'longtext'].includes(columns.get(c).type)) r(`${where}: a ${entry.type} column must be a text field, but "${c}" is ${columns.get(c).type}`);
-					}
-					if ('default' in entry && entry.default !== null && typeof entry.default !== 'string' && typeof entry.default !== 'number') r(`${where}: "default" must be text or a number`);
-					if ('lookup' in entry) {
-						const pairs = entry.lookup && typeof entry.lookup === 'object' && !Array.isArray(entry.lookup) ? Object.entries(entry.lookup) : null;
-						if (!pairs || pairs.length === 0 || pairs.length > 30 || !pairs.every(([from, to]) => from.length > 0 && from.length <= 60 && typeof to === 'string' && to.length <= 60)) r(`${where}: "lookup" must be 1 to 30 value: value pairs of short text`);
-					}
-					if ('trimSuffix' in entry && (typeof entry.trimSuffix !== 'string' || !entry.trimSuffix.trim() || entry.trimSuffix.length > 60)) r(`${where}: "trimSuffix" must be short non-empty text`);
+					for (const k of Object.keys(rule)) if (!DERIVE_KEYS.includes(k)) r(`${where}: unknown key "${k}"`);
+					if (typeof rule.when !== 'string' || !RECORD_PATH_RE.test(rule.when)) r(`${where}: "when" must be a dotted record path`);
+					for (const k of ['equals', 'then', 'else']) if (typeof rule[k] !== 'string') r(`${where}: "${k}" must be text`);
 				}
-				if (feed && !(typeof s.key === 'string' && s.map && s.key in s.map)) r(`${w}: "key" must be a mapped column`);
-			}
-			const deriveIsObject = s.derive && typeof s.derive === 'object' && !Array.isArray(s.derive);
-			if ('derive' in s && !feed && !deriveIsObject) r(`${w}: "derive" must be an object`);
-			const derived = deriveIsObject && !feed ? Object.entries(s.derive) : [];
-			for (const [c, rule] of derived) {
-				const where = `${w}.derive.${c}`;
-				column(where, c);
-				if (s.map && c in s.map) r(`${where}: is also in "map"`);
-				if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
-					r(`${where} must be { when, equals, then, else }`);
-					continue;
-				}
-				for (const k of Object.keys(rule)) if (!DERIVE_KEYS.includes(k)) r(`${where}: unknown key "${k}"`);
-				if (typeof rule.when !== 'string' || !RECORD_PATH_RE.test(rule.when)) r(`${where}: "when" must be a dotted record path`);
-				for (const k of ['equals', 'then', 'else']) if (typeof rule[k] !== 'string') r(`${where}: "${k}" must be text`);
-			}
-			if ('place' in s && !feed) {
-				const p = s.place;
-				const where = `${w}.place`;
-				if (!p || typeof p !== 'object' || Array.isArray(p)) r(`${where} must be { column, from, category }`);
-				else {
-					for (const k of Object.keys(p)) if (!['column', 'from', 'category'].includes(k)) r(`${where}: unknown key "${k}"`);
-					column(where, p.column);
-					if (s.map && p.column in s.map) r(`${where}: "${p.column}" is also in "map"`);
-					if (!((s.map && p.from in s.map) || (s.derive && p.from in s.derive))) r(`${where}: "from" must be a mapped column, but "${p.from}" is not`);
-					if (typeof p.category !== 'string' || !PLACE_CATEGORY_RE.test(p.category)) r(`${where}: "category" must be a plain name like venue`);
+				if ('place' in s && !feed) {
+					const p = s.place;
+					const where = `${w}.place`;
+					if (!p || typeof p !== 'object' || Array.isArray(p)) r(`${where} must be { column, from, category }`);
+					else {
+						for (const k of Object.keys(p)) if (!['column', 'from', 'category'].includes(k)) r(`${where}: unknown key "${k}"`);
+						column(where, p.column);
+						if (s.map && p.column in s.map) r(`${where}: "${p.column}" is also in "map"`);
+						if (!((s.map && p.from in s.map) || (s.derive && p.from in s.derive))) r(`${where}: "from" must be a mapped column, but "${p.from}" is not`);
+						if (typeof p.category !== 'string' || !PLACE_CATEGORY_RE.test(p.category)) r(`${where}: "category" must be a plain name like venue`);
+					}
 				}
 			}
 		}
 	}
 
-	// layout: the grid's column width, the visibility strip, the owner's entry color, Upcoming and Past sections
-	if ('cardWidth' in reg && (typeof reg.cardWidth !== 'string' || !CARD_WIDTH_RE.test(reg.cardWidth))) r('"cardWidth" must be a size in rem, like 11rem');
+	// layout: the grid's column width, fluid sizing, display options, visibility strip, the owner's entry color, Upcoming and Past sections
+	if ('cardWidth' in reg) {
+		if (typeof reg.cardWidth === 'string') {
+			if (!CARD_WIDTH_RE.test(reg.cardWidth)) r('"cardWidth" must be a size in rem, like 11rem');
+		} else if (reg.cardWidth && typeof reg.cardWidth === 'object' && !Array.isArray(reg.cardWidth)) {
+			const entries = Object.entries(reg.cardWidth);
+			if (!entries.length) r('"cardWidth" map must not be empty');
+			const knownSlugs = Array.isArray(reg.entrySlugs) ? reg.entrySlugs : [];
+			for (const [slugKey, width] of entries) {
+				if (!knownSlugs.includes(slugKey)) r(`cardWidth names "${slugKey}", which is not in "entrySlugs"`);
+				if (typeof width !== 'string' || !CARD_WIDTH_RE.test(width)) r(`cardWidth.${slugKey} must be a size in rem, like 11rem`);
+			}
+		} else {
+			r('"cardWidth" must be a size in rem, like 11rem, or a map of entry slug to size in rem');
+		}
+	}
+	if ('cardGrid' in reg && !CARD_GRIDS.includes(reg.cardGrid)) r(`"cardGrid" must be ${CARD_GRIDS.map((g) => `"${g}"`).join(' or ')}`);
+	if ('cardOptions' in reg) {
+		if (!Array.isArray(reg.cardOptions) || reg.cardOptions.length === 0 || reg.cardOptions.length > LIMITS.cardOptions) {
+			r(`"cardOptions" must be a list of 1 to ${LIMITS.cardOptions} options`);
+		} else {
+			const optProps = new Set();
+			const usedCardProps = new Set([...[...columns.values()].map((f) => f.card).filter(Boolean), 'color', 'variant', 'controls', 'strip', 'font']);
+			reg.cardOptions.forEach((opt, i) => {
+				const w = `cardOptions[${i}]`;
+				if (!opt || typeof opt !== 'object' || Array.isArray(opt)) return r(`${w} must be { prop, label, default }`);
+				for (const k of Object.keys(opt)) if (!CARD_OPTION_KEYS.includes(k)) r(`${w}: unknown key "${k}" (allowed: ${CARD_OPTION_KEYS.join(', ')})`);
+				if (typeof opt.prop !== 'string' || !CARD_OPTION_PROP_RE.test(opt.prop)) r(`${w}: invalid prop ${JSON.stringify(opt.prop)}`);
+				else if (optProps.has(opt.prop)) r(`${w}: "${opt.prop}" is listed twice`);
+				else if (usedCardProps.has(opt.prop)) r(`${w}: "${opt.prop}" collides with a card prop`);
+				else optProps.add(opt.prop);
+				if (typeof opt.label !== 'string' || !opt.label.trim() || opt.label.length > 40) r(`${w}: "label" must be a short non-empty string`);
+				if (typeof opt.default !== 'boolean') r(`${w}: "default" must be true or false`);
+			});
+		}
+	}
 	if ('visibilityControls' in reg && typeof reg.visibilityControls !== 'boolean') r('"visibilityControls" must be true or false');
 	if ('entryColor' in reg && typeof reg.entryColor !== 'boolean') r('"entryColor" must be true or false');
 	if ('split' in reg) {
@@ -714,7 +762,8 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 							s(`row ${i}: "${k}" is not a field`);
 							continue;
 						}
-						if (f.type === 'number' ? typeof v !== 'number' : typeof v !== 'string') s(`row ${i}: "${k}" must be ${f.type === 'number' ? 'a number' : 'text'}`);
+						const isTextArray = reservedTable && f.type === 'text' && Array.isArray(v) && v.every((x) => typeof x === 'string');
+						if (f.type === 'number' ? typeof v !== 'number' : typeof v !== 'string' && !isTextArray) s(`row ${i}: "${k}" must be ${f.type === 'number' ? 'a number' : 'text'}`);
 						else if (f.type === 'date' && !DATE_RE.test(v)) s(`row ${i}: "${k}" must be a date like 2025-07-15`);
 						else if (f.type === 'color' && v !== '' && !(f.options ? f.options.map((c) => c.value).includes(v) : COLOR_VALUE_RE.test(v))) s(`row ${i}: "${k}" must be one of the field's colors`);
 						else if (f.type === 'select' && !f.options?.includes(v)) s(`row ${i}: "${k}" must be one of ${JSON.stringify(f.options)}`);
