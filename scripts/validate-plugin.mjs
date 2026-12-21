@@ -291,6 +291,7 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 		r('"hasVisibility" must be true (every community passport entry has a visibility)');
 	}
 	if ('entryColor' in reg && typeof reg.entryColor !== 'boolean') r('"entryColor" must be true or false');
+	if ('publishes' in reg && typeof reg.publishes !== 'boolean') r('"publishes" must be true or false');
 	if ('folioName' in reg && reg.folioName !== null) r('"folioName" must be null (folios are not supported yet)');
 
 	if (typeof reg.entryTable !== 'string' || !TABLE_RE.test(reg.entryTable)) r('"entryTable" must be lowercase letters, digits and underscores');
@@ -685,6 +686,7 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 	}
 	if ('visibilityControls' in reg && typeof reg.visibilityControls !== 'boolean') r('"visibilityControls" must be true or false');
 	if ('entryColor' in reg && typeof reg.entryColor !== 'boolean') r('"entryColor" must be true or false');
+	if ('publishes' in reg && typeof reg.publishes !== 'boolean') r('"publishes" must be true or false');
 	if ('split' in reg) {
 		const sp = reg.split;
 		if (!sp || typeof sp !== 'object' || Array.isArray(sp)) r('"split" must be { column, upcoming, past }');

@@ -54,6 +54,7 @@ export const REGISTRY_KEYS = [
 	'source',
 	'enrich',
 	'entryColor',
+	'publishes',
 	'split',
 	'cardWidth',
 	'cardGrid',

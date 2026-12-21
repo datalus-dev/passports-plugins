@@ -11,6 +11,9 @@ export default {
 	hasVisibility: true,
 	dateFields: ['visit_date'],
 
+	// Publish the owner's visits to their AT Proto repo or spaces by visibility, as generic entry records the app builds from `fields`.
+	publishes: true,
+
 	// The owner picks one color for all of their visits; each card receives it as `color` and keeps its own ink without one.
 	entryColor: true,
 

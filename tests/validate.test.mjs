@@ -387,12 +387,14 @@ describe('layout options', () => {
 		expect(add("cardWidth: '9rem'")).toEqual([]);
 		expect(add('visibilityControls: false')).toEqual([]);
 		expect(add('entryColor: true')).toEqual([]);
+		expect(add('publishes: true')).toEqual([]);
 		expect(add("split: { column: 'visit_date', upcoming: 'Upcoming', past: 'Past' }")).toEqual([]);
 	});
 	it('refuse a width that is not in rem, and flags that are not true or false', () => {
 		hasError(add("cardWidth: '200px'"), '"cardWidth" must be a size in rem');
 		hasError(add("visibilityControls: 'no'"), '"visibilityControls" must be true or false');
 		hasError(add("entryColor: 'teal'"), '"entryColor" must be true or false');
+		hasError(add("publishes: 'yes'"), '"publishes" must be true or false');
 	});
 	it('refuse a split that is not on a date field, has an unknown key or has no labels', () => {
 		hasError(add("split: { column: 'item_name', upcoming: 'Up', past: 'Past' }"), 'split: "column" must be a date field');

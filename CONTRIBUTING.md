@@ -36,6 +36,7 @@ One `export default { … }` made only of plain values (strings, numbers, true, 
 | `cardWidth`, `cardGrid` | Optional; card column width in rem (`'11rem'`) or a map of entry slug to width, and `'fixed'` or `'fluid'` grid sizing. |
 | `cardOptions` | Optional; boolean display toggles shown in Edit mode (saved per device) and passed to cards as props. |
 | `entryColor` | Optional; `true` lets the owner pick one color for all of their entries in this passport. Each card receives it as a `color` prop, and keeps its own default when there is none. |
+| `publishes` | Optional; `true` publishes the owner's entries to their AT Proto repo or spaces by each entry's visibility, as generic entry records the app builds from `fields`. A passport with a `source` already reads PDS records, so it is not published. |
 
 Each entry has a note and a visibility already; do not declare them. The app always generates your passport's table from `fields`; a passport can't point at a table that already exists (that is only for the app's own passports).
 
@@ -167,6 +168,7 @@ split: { column: 'starts_at', upcoming: 'Upcoming', past: 'Past' }
 - `cardOptions`: 1 to 6 `{ prop, label, default }` toggles shown to the owner in Edit mode (saved per device) and passed to each card as boolean props. `prop` cannot collide with any `field.card`, `color`, `variant`, `controls`, `strip`, or `font`.
 - `visibilityControls`: `false` when entries carry no visibility controls of their own (no strip on each card, no bulk "Display visibility" menu).
 - `entryColor`: `true` lets the owner pick a color in Edit mode. Each card gets it as the prop `color`, and a `calendar` chart shades its days with it.
+- `publishes`: `true` opts the passport in to publishing. The app builds each record from `fields` (you write no lexicon), and masks the `dateFields` when the owner hides dates.
 - `split`: lists a `date` field's entries as two labeled sections, nearest first for what is coming up.
 
 ### Core passports that read an existing table
