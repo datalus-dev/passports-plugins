@@ -170,6 +170,7 @@ describe('registry.ts', () => {
 	it('may not spread', () => hasError(withRegistry((s) => s.replace('hasVisibility: true,', 'hasVisibility: true,\n\t...other,')), 'only `key: value`'));
 	it('may not set cache or atproto keys', () => hasError(withRegistry((s) => s.replace('hasVisibility: true,', "hasVisibility: true,\n\tcache: { columns: ['id'] },")), 'unknown key "cache"'));
 	it('may set entryColor to true or false', () => expect(withRegistry((s) => s.replace('hasVisibility: true,', 'hasVisibility: true,\n\tentryColor: true,'))).toEqual([]));
+	it('publishes cannot be combined with a source', () => hasError(withRegistry((s) => s.replace('hasVisibility: true,', "hasVisibility: true,\n\tpublishes: true,\n\tsource: { kind: 'pds' },")), '"publishes" cannot be combined'));
 	it('entryColor must be true or false', () => hasError(withRegistry((s) => s.replace('hasVisibility: true,', "hasVisibility: true,\n\tentryColor: 'teal',")), '"entryColor" must be true or false'));
 	it('slug must match the folder', () => hasError(check(null, 'other_name'), 'must match'));
 	it('slug may not be a core passport', () => hasError(withRegistry((s) => s.replace("slug: 'sample_club'", "slug: 'travel'")), 'core passport'));

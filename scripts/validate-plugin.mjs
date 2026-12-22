@@ -292,6 +292,7 @@ export function validatePlugin(dir, { reserved: reservedList = [] } = {}) {
 	}
 	if ('entryColor' in reg && typeof reg.entryColor !== 'boolean') r('"entryColor" must be true or false');
 	if ('publishes' in reg && typeof reg.publishes !== 'boolean') r('"publishes" must be true or false');
+	if (reg.publishes === true && 'source' in reg) r('"publishes" cannot be combined with a "source": entries from a source already come from a PDS');
 	if ('folioName' in reg && reg.folioName !== null) r('"folioName" must be null (folios are not supported yet)');
 
 	if (typeof reg.entryTable !== 'string' || !TABLE_RE.test(reg.entryTable)) r('"entryTable" must be lowercase letters, digits and underscores');

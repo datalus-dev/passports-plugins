@@ -36,7 +36,7 @@ One `export default { … }` made only of plain values (strings, numbers, true, 
 | `cardWidth`, `cardGrid` | Optional; card column width in rem (`'11rem'`) or a map of entry slug to width, and `'fixed'` or `'fluid'` grid sizing. |
 | `cardOptions` | Optional; boolean display toggles shown in Edit mode (saved per device) and passed to cards as props. |
 | `entryColor` | Optional; `true` lets the owner pick one color for all of their entries in this passport. Each card receives it as a `color` prop, and keeps its own default when there is none. |
-| `publishes` | Optional; `true` publishes the owner's entries to their AT Proto repo or spaces by each entry's visibility, as generic entry records the app builds from `fields`. A passport with a `source` already reads PDS records, so it is not published. |
+| `publishes` | Optional; `true` publishes the owner's entries to their AT Proto repo or spaces by each entry's visibility, as generic entry records the app builds from `fields`. A passport with a `source` already reads PDS records, so it is not published, and the validator refuses the two together. |
 
 Each entry has a note and a visibility already; do not declare them. The app always generates your passport's table from `fields`; a passport can't point at a table that already exists (that is only for the app's own passports).
 
