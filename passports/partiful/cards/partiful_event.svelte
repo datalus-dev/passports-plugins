@@ -33,12 +33,17 @@
 	const startDate = $derived(valid(start));
 	const endDate = $derived(valid(end));
 
-	const monthLabel = $derived(startDate ? MONTHS[startDate.getMonth()] : '');
-	const dayLabel = $derived(startDate ? String(startDate.getDate()) : '');
+	// An all-day event is stored as whole days, midnight to midnight UTC: it has a date but no time, the same in every time zone.
+	const DAY = 86_400_000;
+	const allDay = $derived(!!startDate && !!endDate && endDate > startDate && startDate.getTime() % DAY === 0 && endDate.getTime() % DAY === 0);
+
+	const monthLabel = $derived(startDate ? MONTHS[allDay ? startDate.getUTCMonth() : startDate.getMonth()] : '');
+	const dayLabel = $derived(startDate ? String(allDay ? startDate.getUTCDate() : startDate.getDate()) : '');
 
 	const formatTime = (/** @type {Date} */ d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 	const timeRange = $derived.by(() => {
 		if (!startDate) return null;
+		if (allDay) return 'All day';
 		const first = formatTime(startDate);
 		if (!endDate) return first;
 		return startDate.toDateString() === endDate.toDateString() ? `${first} – ${formatTime(endDate)}` : first;
