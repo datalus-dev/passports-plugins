@@ -166,6 +166,8 @@ describe('tables', () => {
 
 describe('registry.ts', () => {
 	it('may not import', () => hasError(withRegistry((s) => `import x from './x';\n${s}`), 'only `export default'));
+	it('may not be broken TypeScript', () => hasError(withRegistry((s) => s.slice(0, s.lastIndexOf('}'))), 'registry.ts'));
+	it('may not name a property __proto__', () => hasError(withRegistry((s) => s.replace('export default {', 'export default { __proto__: {},')), '"__proto__" can\'t be a property name'));
 	it('may not call functions', () => hasError(withRegistry((s) => s.replace("name: 'Sample Club'", "name: String('Sample Club')")), 'only literal values'));
 	it('may not spread', () => hasError(withRegistry((s) => s.replace('hasVisibility: true,', 'hasVisibility: true,\n\t...other,')), 'only `key: value`'));
 	it('may not set cache or atproto keys', () => hasError(withRegistry((s) => s.replace('hasVisibility: true,', "hasVisibility: true,\n\tcache: { columns: ['id'] },")), 'unknown key "cache"'));

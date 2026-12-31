@@ -40,7 +40,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Installs only this repo's own tools (svelte, typescript, vitest). Nothing from a plugin is installed. A plugin's cards
+      # Installs only this repo's own tools (svelte, vite, vitest). Nothing from a plugin is installed. A plugin's cards
       # are compiled and drawn in the tests and the preview only after the validator has accepted them (no network, no imports
       # but svelte, no globals), and this job has a read-only token and no secrets.
       - run: npm ci --ignore-scripts
